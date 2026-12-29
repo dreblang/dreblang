@@ -1,0 +1,34 @@
+load math
+
+print(math.PI)                                  // out: 3.141593
+print(math::E)                                  // out: 2.718282
+print(math.ceil(1.2), " ", math.ceil(-1.2))     // out: 2.000000 -1.000000
+print(math.floor(1.8), " ", math.floor(-1.2))   // out: 1.000000 -2.000000
+print(math.ceil(3), " ", math.floor(3))         // out: 3 3
+print(math.fact(0), " ", math.fact(5))          // out: 1 120
+print(math.fact(20))                            // out: 2432902008176640000
+
+print(math.sin(0))                              // out: 0.000000
+print(math.sin(math.PI / 2))                    // out: 1.000000
+print(math.cos(0))                              // out: 1.000000
+print(math.tan(math.PI / 4))                    // out: 1.000000
+print(math.asin(1))                             // out: 1.570796
+print(math.acos(1))                             // out: 0.000000
+print(math.atan(1))                             // out: 0.785398
+print(math.sinh(1))                             // out: 1.175201
+print(math.cosh(0))                             // out: 1.000000
+print(math.tanh(1))                             // out: 0.761594
+print(math.asinh(1))                            // out: 0.881374
+print(math.acosh(1))                            // out: 0.000000
+print(math.atanh(0.5))                          // out: 0.549306
+
+print(math.log(8, 2))                           // out: 3.000000
+print(math.loge(math.E))                        // out: 1.000000
+print(math.log2(8))                             // out: 3.000000
+print(math.log10(1000))                         // out: 3.000000
+print(math.deg2rad(180))                        // out: 3.141593
+print(math.rad2deg(math.PI))                    // out: 180.000000
+
+// An argument of the wrong type gives null rather than an error
+print(math.ceil("a"), " ", math.fact(1.5), " ", math.sin("a"))  // out: null null null
+print(math.cos(), " ", math.log(1), " ", math.log10(true))      // out: null null null

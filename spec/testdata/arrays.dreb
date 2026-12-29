@@ -1,0 +1,46 @@
+a = [1, 2, 3, 4, 5]
+
+// Indexing; negative counts from the end, out of range is null
+print(a[0], " ", a[4], " ", a[-1], " ", a[-5])  // out: 1 5 5 1
+print(a[5], " ", a[-6])                         // out: null null
+print(a[1 + 1])                                 // out: 3
+
+// Slices are [start, end, step]
+print(a[1, 3])                                  // out: [2, 3]
+print(a[, 2])                                   // out: [1, 2]
+print(a[2,])                                    // out: [3, 4, 5]
+print(a[-2,])                                   // out: [4, 5]
+print(a[, -1])                                  // out: [1, 2, 3, 4]
+print(a[,])                                     // out: [1, 2, 3, 4, 5]
+print(a[0, 5, 2])                               // out: [1, 3, 5]
+print(a[,, 2])                                  // out: [1, 3, 5]
+print(a[1,, 3])                                 // out: [2, 5]
+print(a[,, 9223372036854775807])                // out: [1]
+print(a[1, 100])                                // out: [2, 3, 4, 5]
+print(a[-100,])                                 // out: [1, 2, 3, 4, 5]
+print(a[3, 1])                                  // out: []
+
+// A slice and a concatenation are copies
+part = a[0, 2]
+part[0] = 100
+print(a[0], " ", part[0])                       // out: 1 100
+joined = a + [6]
+joined[0] = 50
+print(a[0])                                     // out: 1
+
+// Assigning an element
+a[0] = 10
+a[-1] = 50
+print(a)                                        // out: [10, 2, 3, 4, 50]
+print(a[1] = 20)                                // out: 20
+
+// Plain assignment shares the array
+alias = a
+alias[2] = 30
+print(a[2])                                     // out: 30
+
+grid = [[1, 2], [3, 4]]
+grid[1][0] = 7
+print(grid, " ", grid[1][0])                    // out: [[1, 2], [7, 4]] 7
+
+print(a.length, " ", len(a), " ", len([]))      // out: 5 5 0

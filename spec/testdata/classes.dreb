@@ -1,0 +1,55 @@
+class Counter {
+    n = 0
+    inc = fn() { n = n + 1 }
+    get = fn() { n }
+    export inc
+    export get
+}
+a = Counter()
+b = Counter()
+a.inc()
+a.inc()
+b.inc()
+print(a.get(), " ", b.get())            // out: 2 1
+print(a::get())                         // out: 2
+print(a)                                // out: Scope[]
+print(a == a, " ", a == b)              // out: true false
+
+// There are no constructor arguments; use an init method
+class Point {
+    x = 0
+    y = 0
+    init = fn(px, py) { x = px; y = py }
+    sum = fn() { x + y }
+    export init
+    export sum
+}
+point = fn(x, y) { let p = Point(); p.init(x, y); p }
+print(point(1, 2).sum(), " ", point(10, 20).sum())  // out: 3 30
+
+// Methods call each other; unexported members stay private
+class Private {
+    secret = 1
+    helper = fn() { secret + 1 }
+    public = fn() { helper() * 10 }
+    export public
+}
+print(Private().public())               // out: 20
+
+global = 5
+class Reader { get = fn() { global }; export get }
+global = 6
+print(Reader().get())                   // out: 6
+
+make = fn(v) {
+    class Box { get = fn() { v }; export get }
+    Box()
+}
+print(make(8).get())                    // out: 8
+
+class Empty {}
+print(Empty())                          // out: Scope[]
+
+// A class is a function, so it can be passed around
+build = fn(kind) { kind() }
+print(build(Counter).get())             // out: 0

@@ -1,0 +1,42 @@
+load http
+
+server = http.createServer()
+hits = 0
+
+server.get("/hello", fn(req, res) { "hello from dreblang" })
+
+server.get("/greet/<name>", fn(req, res) { "hi " + req.params.name })
+
+server.post("/items", fn(req, res) {
+    res.status(http.StatusCreated)
+    res.headers.set("content-type", "application/json")
+    {"made": true}
+})
+
+server.put("/items/<id>", fn(req, res) {
+    let id = int(req.params.id);
+    [id, id + 1]
+})
+
+server.delete("/items/<id>", fn(req, res) { res.status(http.StatusNoContent) })
+
+server.get("/headers", fn(req, res) {
+    res.headers.set("x-set", "1")
+    res.headers.add("x-add", "2")
+    res.headers.set("x-del", "3")
+    res.headers.del("x-del")
+    "ok"
+})
+
+server.get("/old", fn(req, res) { res.redirect("/hello") })
+
+server.get("/count", fn(req, res) {
+    hits = hits + 1
+    string(hits)
+})
+
+server.get("/nothing", fn(req, res) {})
+
+server.get("/fail", fn(req, res) { 1 / 0 })
+
+server.listenAndServe("ADDRESS")

@@ -1,0 +1,14 @@
+b = bytes("abc")
+print(b)                                            // out: bytes(abc)
+print(b.length)                                     // out: 3
+print(b + bytes("d"))                               // out: bytes(abcd)
+print(b.sub())                                      // out: bytes(abc)
+print(b.sub(1))                                     // out: bytes(bc)
+print(b.sub(0, 2))                                  // out: bytes(ab)
+print(b.starts_with(bytes("ab")), " ", b.ends_with(bytes("bc")))    // out: true true
+print(b.starts_with(bytes("b")), " ", b.ends_with(bytes("abcd")))   // out: false false
+print(b == bytes("abc"), " ", b != bytes("abc"))    // out: true false
+print(b < bytes("b"), " ", b <= bytes("abc"))       // out: true true
+print(b > bytes("b"), " ", b >= bytes("abd"))       // out: false false
+print(b == "abc")                                   // out: false
+print(string(b))                                    // out: abc

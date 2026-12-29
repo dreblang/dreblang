@@ -1,0 +1,5 @@
+scope geometry {
+    let area = fn(w, h) { w * h }
+    export area
+}
+load helpers

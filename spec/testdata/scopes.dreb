@@ -1,0 +1,44 @@
+scope shapes {
+    let sides = 4
+    let area = fn(w) { w * w }
+    export sides
+    export area
+}
+print(shapes::sides, " ", shapes.sides)         // out: 4 4
+print(shapes::area(3), " ", shapes.area(5))     // out: 9 25
+print(shapes)                                   // out: Scope[]
+
+scope a {
+    scope b { let c = "nested"; export c }
+    export b
+}
+print(a::b::c, " ", a.b.c)                      // out: nested nested
+
+// `export` takes the value at that moment
+scope state {
+    let v = 1
+    let bump = fn() { v = v + 1; v }
+    let get = fn() { v }
+    export v
+    export bump
+    export get
+}
+print(state::bump(), " ", state::bump())        // out: 2 3
+print(state::v, " ", state::get())              // out: 1 3
+
+// A scope sees what surrounds it
+outside = "seen"
+wrap = fn() {
+    let local = "captured"
+    scope s {
+        let both = fn() { outside + " " + local }
+        export both
+    }
+    s::both()
+}
+print(wrap())                                   // out: seen captured
+
+// Exporting a top level name is allowed and changes nothing
+top = 1
+export top
+print(top)                                      // out: 1

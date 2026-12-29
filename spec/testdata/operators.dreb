@@ -1,0 +1,58 @@
+// Arithmetic on integers
+print(7 + 2, " ", 7 - 2, " ", 7 * 2)        // out: 9 5 14
+print(7 / 2, " ", 7 % 2)                    // out: 3 1
+print(7 / -2, " ", -7 % 3)                  // out: -3 -1
+
+// Mixing integers and floats gives a float
+print(1.5 + 1)                              // out: 2.500000
+print(1 + 1.5)                              // out: 2.500000
+print(5 - 0.5)                              // out: 4.500000
+print(3 * 1.5)                              // out: 4.500000
+print(7 / 2.0)                              // out: 3.500000
+print(7.0 / 2)                              // out: 3.500000
+
+// Float division by zero does not fail
+print(7.0 / 0)                              // out: +Inf
+print(-7.0 / 0)                             // out: -Inf
+nan = 0.0 / 0.0
+print(nan)                                  // out: NaN
+print(nan == nan, " ", nan != nan)          // out: false true
+
+// Comparison
+print(1 < 2, " ", 2 <= 2, " ", 3 > 4, " ", 4 >= 5)      // out: true true false false
+print(1.5 < 2, " ", 2 >= 1.5)                           // out: true true
+print("a" < "b", " ", "ab" >= "a", " ", "b" <= "a")     // out: true true false
+
+// Equality works between any two values
+print(1 == 1.0, " ", 1 != 1.0)              // out: true false
+print(1 == "1", " ", true == 1)             // out: false false
+print([1, 2] == [1, 2.0])                   // out: true
+print([1, 2] == [2, 1])                     // out: false
+print({"a": [1]} == {"a": [1]})             // out: true
+print({"a": 1} != {"a": 2})                 // out: true
+f = fn() {}
+g = fn() {}
+print(f == f, " ", f == g, " ", len == len) // out: true false true
+
+// Prefix operators
+print(-(1 + 2), " ", --1)                   // out: -3 1
+print(!true, " ", !!5)                      // out: false true
+// Only false and null are falsy
+print(!0, " ", !"", " ", ![])               // out: false false false
+print(!if (false) {})                       // out: true
+
+// Precedence
+print(1 + 2 * 3 % 4 - 5 / 2)                // out: 1
+print((1 + 2) * 3)                          // out: 9
+print(-2 * 3)                               // out: -6
+print(!true == false)                       // out: true
+print(1 < 2 == true)                        // out: true
+print(2 == 2 != false)                      // out: true
+print(10 - 4 - 3, " ", 100 / 10 / 5)        // out: 3 2
+print(-"abc".length)                        // out: -3
+print(-[5, 6][0])                           // out: -5
+
+// Concatenation
+print("foo" + "bar")                        // out: foobar
+print([1] + [2, 3])                         // out: [1, 2, 3]
+print([] + [])                              // out: []
