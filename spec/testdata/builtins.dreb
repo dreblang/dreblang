@@ -1,0 +1,31 @@
+// print writes its arguments with nothing between them, then a newline
+print("a", 1, true)                 // out: a1true
+print()                             // out: 
+x = print("returns null")           // out: returns null
+print(x)                            // out: null
+
+print(len("four"), len([1, 2]))     // out: 42
+
+print(int(5))                       // out: 5
+print(int(3.9), " ", int(-3.9))     // out: 3 -3
+print(int("-12") + int("+4"))       // out: -8
+print(int("007"))                   // out: 7
+
+print(float(2))                     // out: 2.000000
+print(float(2.5))                   // out: 2.500000
+print(float("1e3"))                 // out: 1000.000000
+print(float("-0.5"))                // out: -0.500000
+
+print(string(12) + "!")             // out: 12!
+print(string(1.5), " ", string(2.0))    // out: 1.5 2
+print(string(true), " ", string("s"))   // out: true s
+print(string(if (false) {}))        // out: null
+// Containers and functions convert to their kind, not their contents
+print(string([1]), " ", string({}))         // out: array hash
+print(string(fn() {}), " ", string(len))    // out: closure builtin
+
+print(bytes("hi"))                  // out: bytes(hi)
+
+// Builtins are values
+convert = [int, float, string]
+print(convert[0]("4") + 1)          // out: 5

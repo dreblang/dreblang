@@ -1,0 +1,78 @@
+i = 0
+loop (i < 3) { print(i); i = i + 1 }
+// out: 0
+// out: 1
+// out: 2
+
+loop (false) { print("never") }
+
+// A loop evaluates to null
+print(loop (false) {})                      // out: null
+
+// Many iterations do not grow the stack
+n = 0
+loop (n < 100000) { let step = 1; n = n + step }
+print(n)                                    // out: 100000
+
+// `return` leaves the loop and the function
+first_over = fn(limit) {
+    k = 0
+    loop (true) {
+        if (k > limit) { return k }
+        k = k + 1
+    }
+}
+print(first_over(3))                        // out: 4
+
+// iter over an array
+total = 0
+iter v over [1, 2, 3, 4, 5] { total = total + v }
+print(total)                                // out: 15
+
+names = ["a", "b"]
+iter word over names { print(word) }
+// out: a
+// out: b
+
+// iter over a string
+reversed = ""
+iter c over "abc" { reversed = c + reversed }
+print(reversed)                             // out: cba
+
+iter e over [] { print("never") }
+iter e over "" { print("never") }
+
+// Nested
+iter x over [1, 2] {
+    iter y over "ab" { print(x, y) }
+}
+// out: 1a
+// out: 1b
+// out: 2a
+// out: 2b
+
+// The sequence is evaluated once, even if its variable changes
+items = [1, 2]
+iter item over items { items = items + [item] }
+print(items)                                // out: [1, 2, 1, 2]
+
+calls = 0
+make = fn() { calls = calls + 1; [7, 8, 9] }
+iter item over make() {}
+print(calls)                                // out: 1
+
+// The loop variable outlives the loop
+print(item)                                 // out: 9
+
+// Closures made in a loop share the one loop variable
+getters = []
+iter q over [1, 2, 3] { getters = getters + [fn() { q }] }
+print(getters[0](), getters[2]())           // out: 33
+
+find = fn(needle) {
+    iter element over [10, 20, 30] {
+        if (element == needle) { return "found" }
+    }
+    "missing"
+}
+print(find(20), " ", find(5))               // out: found missing

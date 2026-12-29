@@ -1,0 +1,63 @@
+add = fn(a, b) { a + b }
+print(add(1, 2))                                    // out: 3
+
+let constant = fn() { 42 }
+print(constant())                                   // out: 42
+
+print(fn(x) { x }(5))                               // out: 5
+print([fn() { 2 }][0]())                            // out: 2
+print({"f": fn() { 3 }}.f())                        // out: 3
+
+// The last expression is the result
+last = fn() { 1; 2; 3 }
+print(last())                                       // out: 3
+
+// Nothing to return means null
+empty = fn() {}
+only_let = fn() { let a = 1 }
+ends_in_loop = fn() { loop (false) {} }
+print(empty(), " ", only_let(), " ", ends_in_loop())    // out: null null null
+
+// Higher order functions
+compose = fn(f, g) { fn(x) { g(f(x)) } }
+print(compose(fn(x) { x + 1 }, fn(x) { x * 2 })(3))     // out: 8
+
+map = fn(items, f) {
+    result = []
+    iter it over items { result = result + [f(it)] }
+    result
+}
+print(map([1, 2, 3], fn(x) { x * x }))              // out: [1, 4, 9]
+print(map(["ab", "c"], len))                        // out: [2, 1]
+
+// Recursion
+fact = fn(n) { if (n == 0) { 1 } else { n * fact(n - 1) } }
+print(fact(20))                                     // out: 2432902008176640000
+
+depth = fn(n) { if (n == 0) { 0 } else { depth(n - 1) } }
+print(depth(2000))                                  // out: 0
+
+outer = fn() {
+    let down = fn(n) { if (n == 0) { "done" } else { down(n - 1) } }
+    down(3)
+}
+print(outer())                                      // out: done
+
+// A function may use a global defined before it, and sees later changes
+rate = 2
+scale = fn(x) { x * rate }
+rate = 10
+print(scale(3))                                     // out: 30
+
+// Arguments are evaluated left to right
+order = []
+note = fn(v) { order = order + [v]; v }
+add(note(1), note(2))
+print(order)                                        // out: [1, 2]
+
+// Arrays and hashes are passed by reference
+mutate = fn(arr, h) { arr[0] = 9; h.seen = true }
+arr = [1]
+h = {}
+mutate(arr, h)
+print(arr, h)                                       // out: [9]{seen: true}

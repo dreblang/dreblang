@@ -1,0 +1,14 @@
+// Modules are found in the working directory or on DREB_PATH
+load shapes
+print(geometry::area(2, 3))     // out: 6
+// shapes loads helpers, whose names are now visible too
+print(unit, " ", double(unit))  // out: 10 20
+
+// Loading again runs the module again
+unit = 0
+load helpers
+print(unit)                     // out: 10
+
+// Inside a function the names stay local
+f = fn() { load math; math.fact(3) }
+print(f())                      // out: 6

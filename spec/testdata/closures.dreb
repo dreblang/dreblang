@@ -1,0 +1,28 @@
+adder = fn(a) { fn(b) { a + b } }
+add2 = adder(2)
+print(add2(3))                                  // out: 5
+
+// Each call makes its own variables
+counter = fn() { n = 0; fn() { n = n + 1 } }
+a = counter()
+b = counter()
+print(a(), a(), b(), a())                       // out: 1213
+
+// A closure sees changes made after it was created
+late = fn() { v = 1; get = fn() { v }; v = 2; get }
+print(late()())                                 // out: 2
+
+// Closures of one call share variables
+pair = fn() { v = 0; [fn(x) { v = x }, fn() { v }] }
+p = pair()
+p[0](5)
+print(p[1]())                                   // out: 5
+
+// Capture through several levels
+deep = fn(x) { fn() { fn() { x = x + 1 } } }
+step = deep(1)()
+step()
+print(step())                                   // out: 3
+
+sum3 = fn(a) { fn(b) { fn(c) { a + b + c } } }
+print(sum3(1)(2)(3))                            // out: 6

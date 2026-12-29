@@ -1,0 +1,46 @@
+// Integers
+print(0, " ", 42, " ", -7)          // out: 0 42 -7
+print(010 + 09)                     // out: 19
+print(9223372036854775807)          // out: 9223372036854775807
+print(9223372036854775807 + 1)      // out: -9223372036854775808
+
+// Floats print with six decimals
+print(1.5)                          // out: 1.500000
+print(2.0, " ", 1.)                 // out: 2.000000 1.000000
+print(-0.25)                        // out: -0.250000
+
+// Booleans
+print(true, " ", false)             // out: true false
+
+// Strings
+print("double")                     // out: double
+print('single')                     // out: single
+print(`raw \n stays`)               // out: raw \n stays
+print("say 'hi'")                   // out: say 'hi'
+print('say \"hi\" \'there\'')       // out: say "hi" 'there'
+print("tab[\t]")                    // out: tab[	]
+print("back\\slash")                // out: back\slash
+print("\u00e9\x41")                 // out: éA
+print("first\nsecond")
+// out: first
+// out: second
+print("spans
+lines")
+// out: spans
+// out: lines
+
+// Collections
+print([])                           // out: []
+print([1, "a", true, 2.5])          // out: [1, a, true, 2.500000]
+print([[1, [2, [3]]]])              // out: [[1, [2, [3]]]]
+print({})                           // out: {}
+print({"k": [1]})                   // out: {k: [1]}
+print({1: 2,})                      // out: {1: 2}
+
+// Null has no literal; it is what "nothing" evaluates to
+nothing = if (false) {}
+print(nothing)                      // out: null
+
+// Functions
+print(len)                          // out: builtin function
+print("a".upper)                    // out: member function

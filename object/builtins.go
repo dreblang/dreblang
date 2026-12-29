@@ -72,7 +72,7 @@ var Builtins = []struct {
 				return &Integer{Value: val}
 			default:
 				return newError("argument to %q not supported, got %s",
-					BuiltinFuncNameLen, args[0].Type())
+					BuiltinFuncNameInt, args[0].Type())
 			}
 		},
 		},
@@ -97,7 +97,7 @@ var Builtins = []struct {
 				return &Float{Value: val}
 			default:
 				return newError("argument to %q not supported, got %s",
-					BuiltinFuncNameLen, args[0].Type())
+					BuiltinFuncNameFloat, args[0].Type())
 			}
 		},
 		},

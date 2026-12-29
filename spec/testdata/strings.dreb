@@ -1,0 +1,42 @@
+s = "Hello World"
+
+print(s.length, " ", len(s), " ", len(""))      // out: 11 11 0
+// Lengths and positions count bytes
+print("é".length)                               // out: 2
+
+print(s[0], s[-1])                              // out: Hd
+print(s[11], " ", s[-12])                       // out: null null
+print(s[0, 5])                                  // out: Hello
+print(s[6,])                                    // out: World
+print(s[, 4])                                   // out: Hell
+print(s[,, 2])                                  // out: HloWrd
+
+print(s.upper())                                // out: HELLO WORLD
+print(s.lower())                                // out: hello world
+print(s)                                        // out: Hello World
+
+print(s.sub())                                  // out: Hello World
+print(s.sub(6))                                 // out: World
+print(s.sub(0, 5))                              // out: Hello
+print("[", s.sub(11), s.sub(2, 2), "]")         // out: []
+
+print(s.replace("World", "There"))              // out: Hello There
+print("aaa".replace("a", "bb"))                 // out: bbbbbb
+print(s.replace("zzz", "y"))                    // out: Hello World
+
+print("[", "  \t pad \n ".strip(), "]")         // out: [pad]
+
+print(s.split())                                // out: [Hello, World]
+print("a,b,".split(","))                        // out: [a, b, ]
+print("abc".split(""))                          // out: [a, b, c]
+print("a  b".split().length)                    // out: 3
+
+print(s.starts_with("Hell"), " ", s.starts_with("ell"))     // out: true false
+print(s.ends_with("rld"), " ", s.ends_with("Hel"))          // out: true false
+print(s.starts_with(""), " ", s.ends_with(""))              // out: true true
+print("hi".starts_with("high"), " ", "hi".ends_with("ohi")) // out: false false
+
+// Methods chain, and a method can be kept as a value
+print(" a-b ".strip().upper().split("-")[1])    // out: B
+up = "kept".upper
+print(up())                                     // out: KEPT

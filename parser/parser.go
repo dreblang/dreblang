@@ -294,10 +294,10 @@ func (p *Parser) parseIterStatement() *ast.IterStatement {
 
 	stmt.Identifier = p.parseIdentifier().(*ast.Identifier)
 
-	if p.peekTokenIs(token.Over) {
-		p.nextToken()
-		p.nextToken()
+	if !p.expectPeek(token.Over) {
+		return nil
 	}
+	p.nextToken()
 
 	stmt.Expression = p.parseExpression(Lowest)
 

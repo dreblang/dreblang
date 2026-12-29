@@ -1,0 +1,47 @@
+let a = 5
+b = 10
+print(a + b)                        // out: 15
+
+// `let` is optional, and a variable may change type
+a = "now a string"
+print(a)                            // out: now a string
+
+// Assignment is right associative and has a value
+x = y = z = 2
+print(x + y + z)                    // out: 6
+print(x = 7)                        // out: 7
+
+// A new `let` sees the old value
+let x = x + 1
+print(x)                            // out: 8
+
+// Blocks do not create a scope
+v = 1
+if (true) { let v = 2 }
+print(v)                            // out: 2
+
+// Functions do: `let` shadows, plain assignment reaches out
+g = 1
+shadow = fn() { let g = 100; g }
+print(shadow(), " ", g)             // out: 100 1
+assign = fn() { g = 2 }
+assign()
+print(g)                            // out: 2
+
+// Parameters shadow globals
+p = "global"
+show = fn(p) { p }
+print(show("local"), " ", p)        // out: local global
+
+// A builtin's name can be taken with `let`
+let len = fn(x) { "mine" }
+print(len([1]))                     // out: mine
+
+// Newlines do not end a statement
+n = 1
+- 1
+print(n)                            // out: 0
+
+// Identifiers may hold underscores and digits
+let _a1 = 2; let A_b = 3;
+print(_a1 + A_b)                    // out: 5
