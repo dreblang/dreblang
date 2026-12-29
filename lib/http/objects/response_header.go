@@ -3,7 +3,7 @@ package objects
 import (
 	"fmt"
 
-	"github.com/dreblang/core/object"
+	"github.com/dreblang/dreblang/object"
 	"github.com/valyala/fasthttp"
 )
 

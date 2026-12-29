@@ -3,7 +3,7 @@ package ast
 import (
 	"math/rand"
 
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 type IterStatement struct {

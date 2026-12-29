@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/dreblang/core/code"
-	"github.com/dreblang/core/compiler"
-	"github.com/dreblang/core/object"
+	"github.com/dreblang/dreblang/code"
+	"github.com/dreblang/dreblang/compiler"
+	"github.com/dreblang/dreblang/object"
 )
 
 const StackSize = 4096

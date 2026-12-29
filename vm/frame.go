@@ -1,8 +1,8 @@
 package vm
 
 import (
-	"github.com/dreblang/core/code"
-	"github.com/dreblang/core/object"
+	"github.com/dreblang/dreblang/code"
+	"github.com/dreblang/dreblang/object"
 )
 
 type Frame struct {

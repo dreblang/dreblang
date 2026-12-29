@@ -5,11 +5,11 @@ import (
 	"io/ioutil"
 	"os"
 
-	"github.com/dreblang/core/compiler"
-	"github.com/dreblang/core/lexer"
-	"github.com/dreblang/core/object"
-	"github.com/dreblang/core/parser"
-	"github.com/dreblang/core/vm"
+	"github.com/dreblang/dreblang/compiler"
+	"github.com/dreblang/dreblang/lexer"
+	"github.com/dreblang/dreblang/object"
+	"github.com/dreblang/dreblang/parser"
+	"github.com/dreblang/dreblang/vm"
 )
 
 func Main() {

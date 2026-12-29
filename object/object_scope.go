@@ -3,7 +3,7 @@ package object
 import (
 	"fmt"
 
-	"github.com/dreblang/core/code"
+	"github.com/dreblang/dreblang/code"
 )
 
 type Scope struct {

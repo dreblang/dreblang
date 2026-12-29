@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/dreblang/core/object"
-	"github.com/dreblang/core/vm"
+	"github.com/dreblang/dreblang/object"
+	"github.com/dreblang/dreblang/vm"
 	routing "github.com/qiangxue/fasthttp-routing"
 	"github.com/valyala/fasthttp"
 )

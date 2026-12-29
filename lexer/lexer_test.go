@@ -3,7 +3,7 @@ package lexer
 import (
 	"testing"
 
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 func TestNextToken(t *testing.T) {

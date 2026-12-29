@@ -3,7 +3,7 @@ package ast
 import (
 	"testing"
 
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 func TestString(t *testing.T) {

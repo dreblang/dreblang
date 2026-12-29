@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dreblang/core/ast"
-	"github.com/dreblang/core/lexer"
+	"github.com/dreblang/dreblang/ast"
+	"github.com/dreblang/dreblang/lexer"
 )
 
 func TestLetStatement(t *testing.T) {

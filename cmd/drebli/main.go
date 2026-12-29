@@ -1,7 +1,11 @@
 package main
 
 import (
-	"github.com/dreblang/core/pkg/drebli"
+	"github.com/dreblang/dreblang/pkg/drebli"
+
+	// Core Lib
+	_ "github.com/dreblang/dreblang/lib/http"
+	_ "github.com/dreblang/dreblang/lib/math"
 )
 
 func main() {

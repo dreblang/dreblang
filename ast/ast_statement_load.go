@@ -3,7 +3,7 @@ package ast
 import (
 	"bytes"
 
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 type LoadStatement struct {

@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 type Definition struct {

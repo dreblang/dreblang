@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/user"
 
-	"github.com/dreblang/core/replcompiler"
+	"github.com/dreblang/dreblang/replcompiler"
 )
 
 func Main() {

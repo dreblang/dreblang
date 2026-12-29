@@ -1,6 +1,6 @@
 package object
 
-import "github.com/dreblang/core/token"
+import "github.com/dreblang/dreblang/token"
 
 type Null struct{}
 

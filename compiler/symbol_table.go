@@ -1,6 +1,6 @@
 package compiler
 
-import "github.com/dreblang/core/object"
+import "github.com/dreblang/dreblang/object"
 
 type SymbolScope string
 

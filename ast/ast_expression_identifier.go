@@ -1,7 +1,7 @@
 package ast
 
 import (
-	"github.com/dreblang/core/token"
+	"github.com/dreblang/dreblang/token"
 )
 
 type Identifier struct {

@@ -1,45 +1,51 @@
-# Dreblang core
+# Dreblang
 
-Compiler written in Golang to learn about the concepts. This is based on the book called **'Writing a Compiler in Go'** by **Thorsten Ball**. Starting from what the book offers, additional data types and features has been added.
+Compiler written in Golang to learn about the concepts. This is based on the book called **'Writing a Compiler in Go'** by **Thorsten Ball**. Starting from what the book offers, additional data types and features have been added.
 
-> This an experimental language, use at your own risk. Language features and syntaxes are subject to change.
-
-## Build Status
-
-[![Build Status](https://travis-ci.com/dreblang/core.svg?branch=master)](https://travis-ci.com/dreblang/core)
+> This is an experimental language, use at your own risk. Language features and syntax are subject to change.
 
 ## How to use?
 
-### CLI
+### REPL
 
 ```
-$ go get github.com/dreblang/core/cmd/drebli
+$ go install github.com/dreblang/dreblang/cmd/drebli@latest
 $ drebli
 ```
 
-### Compile and Execute
+### Compile and execute
 
 ```
-$ go get github.com/dreblang/core/cmd/dreblc
+$ go install github.com/dreblang/dreblang/cmd/dreblc@latest
 $ dreblc <file>.dreb
 ```
 
-Use sample.dreb for code reference. No documentation is available as of now.
+See [examples](examples) for code reference. No other documentation is available as of now.
 
-Contact me for any queries.
+From a checkout, `./run.sh examples/fact.dreb` runs a file and `go test ./...` runs the tests.
 
+## Repository layout
+
+- `lexer`, `token`, `parser`, `ast`: front end
+- `compiler`, `code`, `vm`, `object`: bytecode compiler and virtual machine
+- `cmd/drebli`, `cmd/dreblc`: the REPL and the file runner
+- `lib`: libraries loaded with `load`, such as `http` and `math`
+- `examples`: sample programs
+- `editors/vscode`: VS Code syntax highlighting
+
+This repository merges the former `core`, `corelib`, `build` and `dreblang-syntax` repositories, with their history. Old `core` releases are tagged `legacy/core-v0.0.x`.
 
 ## Feature overview
 
-### Data Types
+### Data types
 
-- **Basic Types** - int, float, bool, string, null
-- **Advanced Types** - Array, Hash
-- **Callables** - Closure, Member & Built-in Functions
+- **Basic types**: int, float, bool, string, null
+- **Advanced types**: array, hash
+- **Callables**: closure, member and built-in functions
 
-### Control Flow
+### Control flow
 
-- if (else), loop, scope, fn
+- `if` (`else`), `loop`, `scope`, `fn`
 - Supports recursion
 
-Basic arithmatic and comparision operators.
+Basic arithmetic and comparison operators.
