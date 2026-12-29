@@ -101,11 +101,17 @@ func (obj *Hash) SetMember(name string, value Object) Object {
 }
 
 func (obj *Hash) Equals(other Object) bool {
-	// if otherObj, ok := other.(*Hash); ok {
-	// 	otherObj.Pairs
-	// }
-	// FIXME: Compare hash
-	return false
+	otherObj, ok := other.(*Hash)
+	if !ok || len(obj.Pairs) != len(otherObj.Pairs) {
+		return false
+	}
+	for key, pair := range obj.Pairs {
+		otherPair, ok := otherObj.Pairs[key]
+		if !ok || !pair.Value.Equals(otherPair.Value) {
+			return false
+		}
+	}
+	return true
 }
 
 func (obj *Hash) Native() interface{} {

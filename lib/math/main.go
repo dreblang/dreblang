@@ -57,43 +57,45 @@ func Load() *object.Scope {
 }
 
 func ceil(args ...object.Object) object.Object {
-	if x, ok := args[0].(*object.Float); ok {
-		return &object.Float{Value: math.Ceil(x.Value)}
-	} else if x, ok := args[0].(*object.Integer); ok {
-		return x
-	}
-	return object.NullObject
+	return round("ceil", math.Ceil, args)
 }
 
 func floor(args ...object.Object) object.Object {
-	if x, ok := args[0].(*object.Float); ok {
-		return &object.Float{Value: math.Floor(x.Value)}
-	} else if x, ok := args[0].(*object.Integer); ok {
+	return round("floor", math.Floor, args)
+}
+
+func round(name string, fn func(float64) float64, args []object.Object) object.Object {
+	if len(args) != 1 {
+		return object.NewError("wrong number of arguments to %s. got=%d, want=1", name, len(args))
+	}
+	switch x := args[0].(type) {
+	case *object.Float:
+		return &object.Float{Value: fn(x.Value)}
+	case *object.Integer:
 		return x
 	}
-
 	return object.NullObject
 }
 
-var _facts [41]int64
+// maxFact is the largest n whose factorial fits in an int64
+const maxFact = 20
 
-func calcFact(n int64) (res int64) {
-	if _facts[n] != 0 {
-		res = _facts[n]
-		return res
+func calcFact(n int64) int64 {
+	res := int64(1)
+	for i := int64(2); i <= n; i++ {
+		res *= i
 	}
-
-	if n > 0 {
-		res = n * calcFact(n-1)
-		_facts[n] = res
-		return res
-	}
-
-	return 1
+	return res
 }
 
 func fact(args ...object.Object) object.Object {
+	if len(args) != 1 {
+		return object.NewError("wrong number of arguments to fact. got=%d, want=1", len(args))
+	}
 	if x, ok := args[0].(*object.Integer); ok {
+		if x.Value < 0 || x.Value > maxFact {
+			return object.NewError("fact argument must be between 0 and %d, got %d", maxFact, x.Value)
+		}
 		return &object.Integer{Value: calcFact(x.Value)}
 	}
 	return object.NullObject

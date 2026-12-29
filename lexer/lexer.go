@@ -105,15 +105,10 @@ func (l *Lexer) NextToken() token.Token {
 		tok = newToken(token.LeftBracket, l.ch)
 	case ']':
 		tok = newToken(token.RightBracket, l.ch)
-	case '"':
-		tok.Type = token.String
-		tok.Literal = l.readString()
-	case '\'':
-		tok.Type = token.String
-		tok.Literal = l.readString2()
+	case '"', '\'':
+		tok = l.readString(l.ch)
 	case '`':
-		tok.Type = token.String
-		tok.Literal = l.readString3()
+		tok = l.readRawString()
 	case 0:
 		tok.Literal = ""
 		tok.Type = token.EOF
@@ -150,52 +145,57 @@ func (l *Lexer) readChar() {
 	l.nextPosition += 1
 }
 
-func (l *Lexer) readString() string {
+// readString reads a quoted string, which may span lines
+func (l *Lexer) readString(quote byte) token.Token {
 	pos := l.position + 1
 	for {
 		l.readChar()
 		if l.ch == '\\' {
 			l.readChar()
-			continue
-		} else if l.ch == '"' || l.ch == 0 {
+		} else if l.ch == quote {
 			break
 		}
+		if l.ch == 0 {
+			return token.Token{Type: token.Illegal, Literal: "unterminated string"}
+		}
 	}
-	result, _ := strconv.Unquote("\"" + l.input[pos:l.position] + "\"")
-	return result
+
+	raw := l.input[pos:l.position]
+	var out strings.Builder
+	for len(raw) > 0 {
+		// Either quote may be escaped in either kind of string
+		if strings.HasPrefix(raw, `\"`) || strings.HasPrefix(raw, `\'`) {
+			out.WriteByte(raw[1])
+			raw = raw[2:]
+			continue
+		}
+		r, multibyte, tail, err := strconv.UnquoteChar(raw, 0)
+		if err != nil {
+			return token.Token{Type: token.Illegal, Literal: "invalid escape in string"}
+		}
+		if multibyte {
+			out.WriteRune(r)
+		} else {
+			out.WriteByte(byte(r))
+		}
+		raw = tail
+	}
+	return token.Token{Type: token.String, Literal: out.String()}
 }
 
-func (l *Lexer) readString2() string {
+// readRawString reads a backquoted string, which has no escapes
+func (l *Lexer) readRawString() token.Token {
 	pos := l.position + 1
 	for {
 		l.readChar()
-		if l.ch == '\\' {
-			l.readChar()
-			continue
-		} else if l.ch == '\'' || l.ch == 0 {
+		if l.ch == '`' {
 			break
 		}
-	}
-	instr := l.input[pos:l.position]
-	instr = strings.ReplaceAll(instr, "\"", "\\\"")
-	instr = strings.ReplaceAll(instr, "\\'", "'")
-	result, _ := strconv.Unquote("\"" + instr + "\"")
-	return result
-}
-
-func (l *Lexer) readString3() string {
-	pos := l.position + 1
-	for {
-		l.readChar()
-		if l.ch == '\\' {
-			l.readChar()
-			continue
-		} else if l.ch == '`' || l.ch == 0 {
-			break
+		if l.ch == 0 {
+			return token.Token{Type: token.Illegal, Literal: "unterminated string"}
 		}
 	}
-	result, _ := strconv.Unquote("`" + l.input[pos:l.position] + "`")
-	return result
+	return token.Token{Type: token.String, Literal: strings.ReplaceAll(l.input[pos:l.position], "\r", "")}
 }
 
 func (l *Lexer) readComment() string {

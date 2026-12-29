@@ -33,19 +33,23 @@ func NewSymbolTable() *SymbolTable {
 
 	for i, v := range object.Builtins {
 		st.DefineBuiltin(i, v.Name)
+		if v.Name == object.BuiltinFuncNameLen {
+			// Used by `iter`; `$` cannot appear in source, so it can't be shadowed
+			st.DefineBuiltin(i, "$"+v.Name)
+		}
 	}
 
 	return st
 }
 
 func NewEnclosedSymbolTable(outer *SymbolTable) *SymbolTable {
-	s := NewSymbolTable()
-	s.Outer = outer
-	return s
+	// Builtins live only in the outermost table, so that globals can shadow them
+	return &SymbolTable{Outer: outer, store: map[string]Symbol{}, FreeSymbols: []Symbol{}}
 }
 
+// Define declares name in this scope, shadowing outer names and builtins
 func (s *SymbolTable) Define(name string) Symbol {
-	if symbol, ok := s.Resolve(name); ok {
+	if symbol, ok := s.store[name]; ok && (symbol.Scope == GlobalScope || symbol.Scope == LocalScope) {
 		return symbol
 	}
 

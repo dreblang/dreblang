@@ -63,7 +63,7 @@ func (obj *Bytes) InfixOperation(operator string, other Object) Object {
 		switch val := other.(type) {
 		case *Bytes:
 			return &Bytes{
-				Value: append(obj.Value, val.Value...),
+				Value: append(append([]byte{}, obj.Value...), val.Value...),
 			}
 		}
 
@@ -110,6 +110,9 @@ func bytesSub(this Object, args ...Object) Object {
 		return this
 	case 1:
 		if startIdx, ok := args[0].(*Integer); ok {
+			if startIdx.Value < 0 || startIdx.Value > int64(len(str.Value)) {
+				return newError("sub-string index out of range")
+			}
 			return &Bytes{
 				Value: str.Value[startIdx.Value:],
 			}
@@ -117,6 +120,9 @@ func bytesSub(this Object, args ...Object) Object {
 	case 2:
 		if startIdx, ok := args[0].(*Integer); ok {
 			if endIdx, ok := args[1].(*Integer); ok {
+				if startIdx.Value < 0 || endIdx.Value < startIdx.Value || endIdx.Value > int64(len(str.Value)) {
+					return newError("sub-string index out of range")
+				}
 				return &Bytes{
 					Value: str.Value[startIdx.Value:endIdx.Value],
 				}
@@ -130,7 +136,10 @@ func bytesStartsWith(this Object, args ...Object) Object {
 	str := this.(*Bytes)
 	switch len(args) {
 	case 1:
-		other := args[0].(*Bytes)
+		other, ok := args[0].(*Bytes)
+		if !ok {
+			return newError("Invalid arguments!")
+		}
 		if len(other.Value) > len(str.Value) {
 			return False
 		}
@@ -147,7 +156,10 @@ func bytesEndsWith(this Object, args ...Object) Object {
 	str := this.(*Bytes)
 	switch len(args) {
 	case 1:
-		other := args[0].(*Bytes)
+		other, ok := args[0].(*Bytes)
+		if !ok {
+			return newError("Invalid arguments!")
+		}
 		if len(other.Value) > len(str.Value) {
 			return False
 		}

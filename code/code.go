@@ -52,6 +52,10 @@ var definitions = map[Opcode]*Definition{
 	OpExport:         {"OpExport", []int{}},
 	OpScope:          {"OpScope", []int{}},
 	OpScopeResolve:   {"OpScopeResolve", []int{}},
+	OpLessThan:       {"OpLessThan", []int{}},
+	OpLessOrEqual:    {"OpLessOrEqual", []int{}},
+	OpCaptureLocal:   {"OpCaptureLocal", []int{1}},
+	OpCaptureFree:    {"OpCaptureFree", []int{1}},
 }
 
 var OpCodeToOperatorMap = map[Opcode]string{

@@ -3,6 +3,7 @@ package objects
 import (
 	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/dreblang/dreblang/object"
 	"github.com/dreblang/dreblang/vm"
@@ -77,14 +78,20 @@ func listenAndServe(thisObj object.Object, args ...object.Object) object.Object 
 		LogAllErrors: true,
 	}
 
-	if len(args) == 1 {
-		if addr, ok := args[0].(*object.String); ok {
-			err = server.ListenAndServe(addr.Value)
-			return object.NullObject
+	address := ":8000"
+	switch len(args) {
+	case 0:
+	case 1:
+		addr, ok := args[0].(*object.String)
+		if !ok {
+			return object.NewError("http:Server address must be a String")
 		}
+		address = addr.Value
+	default:
+		return object.NewError("http:Server listenAndServe takes at most one argument")
 	}
 
-	err = server.ListenAndServe(":8000")
+	err = server.ListenAndServe(address)
 	if err != nil {
 		return object.NewError("http:Server error: %s", err)
 	}
@@ -93,42 +100,52 @@ func listenAndServe(thisObj object.Object, args ...object.Object) object.Object 
 
 func get(thisObj object.Object, args ...object.Object) object.Object {
 	this := thisObj.(*Server)
-	path := args[0].(*object.String)
-	handler := args[1]
-	this.router.Get(path.Value, getHTTPHandler(handler.(*object.Closure)))
-	return object.NullObject
+	return addRoute(this.router.Get, args)
 }
 
 func post(thisObj object.Object, args ...object.Object) object.Object {
 	this := thisObj.(*Server)
-	path := args[0].(*object.String)
-	handler := args[1]
-	this.router.Post(path.Value, getHTTPHandler(handler.(*object.Closure)))
-	return object.NullObject
+	return addRoute(this.router.Post, args)
 }
 
 func put(thisObj object.Object, args ...object.Object) object.Object {
 	this := thisObj.(*Server)
-	path := args[0].(*object.String)
-	handler := args[1]
-	this.router.Put(path.Value, getHTTPHandler(handler.(*object.Closure)))
-	return object.NullObject
+	return addRoute(this.router.Put, args)
 }
 
 func delete(thisObj object.Object, args ...object.Object) object.Object {
 	this := thisObj.(*Server)
-	path := args[0].(*object.String)
-	handler := args[1]
-	this.router.Delete(path.Value, getHTTPHandler(handler.(*object.Closure)))
-	return object.NullObject
+	return addRoute(this.router.Delete, args)
 }
+
+func addRoute(register func(string, ...routing.Handler) *routing.Route, args []object.Object) object.Object {
+	if len(args) == 2 {
+		path, pathOk := args[0].(*object.String)
+		handler, handlerOk := args[1].(*object.Closure)
+		if pathOk && handlerOk && handler.Fn.NumParameters == 2 {
+			register(path.Value, getHTTPHandler(handler))
+			return object.NullObject
+		}
+	}
+	return object.NewError("a route needs a path and a fn(req, res) handler")
+}
+
+// Handlers share the program's globals and closures, so they run one at a time
+var handlerLock sync.Mutex
 
 func getHTTPHandler(handler *object.Closure) func(ctx *routing.Context) error {
 	return func(ctx *routing.Context) error {
+		handlerLock.Lock()
+		defer handlerLock.Unlock()
+
 		currentVM := vm.GetCurrentVM()
 		res := currentVM.ExecClosure(handler, NewRequest(ctx), NewResponse(ctx))
 
 		switch resp := res.(type) {
+		case *object.Error:
+			ctx.Response.SetStatusCode(fasthttp.StatusInternalServerError)
+			fmt.Println(resp.Message)
+			return nil
 		case *object.String:
 			_, err := ctx.WriteString(resp.Value)
 			return err

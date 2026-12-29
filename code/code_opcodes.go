@@ -54,4 +54,12 @@ const (
 	OpExport
 	OpScope
 	OpScopeResolve
+
+	// Operands are evaluated left to right
+	OpLessThan
+	OpLessOrEqual
+
+	// Push a variable's cell, to be shared with a new closure
+	OpCaptureLocal
+	OpCaptureFree
 )

@@ -86,6 +86,9 @@ func (obj *Integer) InfixOperation(operator string, other Object) Object {
 	case token.Slash:
 		switch val := other.(type) {
 		case *Integer:
+			if val.Value == 0 {
+				return newError("division by zero")
+			}
 			return &Integer{
 				Value: obj.Value / val.Value,
 			}
@@ -98,6 +101,9 @@ func (obj *Integer) InfixOperation(operator string, other Object) Object {
 	case token.Percent:
 		switch val := other.(type) {
 		case *Integer:
+			if val.Value == 0 {
+				return newError("division by zero")
+			}
 			return &Integer{
 				Value: obj.Value % val.Value,
 			}
