@@ -67,6 +67,7 @@ func responseStatus(this object.Object, args ...object.Object) object.Object {
 	if len(args) == 1 {
 		if value, ok := args[0].(*object.Integer); ok {
 			r.ctx.SetStatusCode(int(value.Value))
+			return object.NullObject
 		}
 	}
 	return object.NewError("Could not set status. Invalid arguments!")
@@ -79,7 +80,8 @@ func responseRedirect(this object.Object, args ...object.Object) object.Object {
 			r.ctx.SetStatusCode(fasthttp.StatusFound)
 			r.ctx.Header.Set("location", value.Value)
 			r.ctx.SetBody([]byte{})
+			return object.NullObject
 		}
 	}
-	return object.NewError("Could not set status. Invalid arguments!")
+	return object.NewError("Could not redirect. Invalid arguments!")
 }

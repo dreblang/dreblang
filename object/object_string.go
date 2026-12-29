@@ -135,7 +135,7 @@ func (obj *String) InfixOperation(operator string, other Object) Object {
 			return False
 		}
 
-	case token.String:
+	case token.NotEqual:
 		switch val := other.(type) {
 		case *String:
 			return NativeBoolToBooleanObject(obj.Value != val.Value)
@@ -153,6 +153,9 @@ func stringSub(this Object, args ...Object) Object {
 		return this
 	case 1:
 		if startIdx, ok := args[0].(*Integer); ok {
+			if startIdx.Value < 0 || startIdx.Value > int64(len(str.Value)) {
+				return newError("sub-string index out of range")
+			}
 			return &String{
 				Value: str.Value[startIdx.Value:],
 			}
@@ -160,6 +163,9 @@ func stringSub(this Object, args ...Object) Object {
 	case 2:
 		if startIdx, ok := args[0].(*Integer); ok {
 			if endIdx, ok := args[1].(*Integer); ok {
+				if startIdx.Value < 0 || endIdx.Value < startIdx.Value || endIdx.Value > int64(len(str.Value)) {
+					return newError("sub-string index out of range")
+				}
 				return &String{
 					Value: str.Value[startIdx.Value:endIdx.Value],
 				}
@@ -224,7 +230,11 @@ func stringSplit(this Object, args ...Object) Object {
 	case 0:
 		values = strings.Split(str.Value, " ")
 	case 1:
-		values = strings.Split(str.Value, args[0].(*String).Value)
+		separator, ok := args[0].(*String)
+		if !ok {
+			return newError("Invalid arguments!")
+		}
+		values = strings.Split(str.Value, separator.Value)
 	default:
 		return newError("Invalid arguments!")
 	}
@@ -243,7 +253,10 @@ func stringStartsWith(this Object, args ...Object) Object {
 	str := this.(*String)
 	switch len(args) {
 	case 1:
-		other := args[0].(*String)
+		other, ok := args[0].(*String)
+		if !ok {
+			return newError("Invalid arguments!")
+		}
 		if len(other.Value) > len(str.Value) {
 			return False
 		}
@@ -260,7 +273,10 @@ func stringEndsWith(this Object, args ...Object) Object {
 	str := this.(*String)
 	switch len(args) {
 	case 1:
-		other := args[0].(*String)
+		other, ok := args[0].(*String)
+		if !ok {
+			return newError("Invalid arguments!")
+		}
 		if len(other.Value) > len(str.Value) {
 			return False
 		}

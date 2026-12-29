@@ -1,5 +1,8 @@
 # Dreblang
 
+[![CI](https://github.com/dreblang/dreblang/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dreblang/dreblang/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdreblang%2Fdreblang%2Fbadges%2Fcoverage.json)](https://github.com/dreblang/dreblang/actions/workflows/ci.yml)
+
 Compiler written in Golang to learn about the concepts. This is based on the book called **'Writing a Compiler in Go'** by **Thorsten Ball**. Starting from what the book offers, additional data types and features have been added.
 
 > This is an experimental language, use at your own risk. Language features and syntax are subject to change.
@@ -23,6 +26,8 @@ $ dreblc <file>.dreb
 See [examples](examples) for code reference. No other documentation is available as of now.
 
 From a checkout, `./run.sh examples/fact.dreb` runs a file and `go test ./...` runs the tests.
+`./coverage.sh` runs the tests as CI does: a pull request can only be merged if they pass
+and statement coverage is above 90%.
 
 ## Repository layout
 

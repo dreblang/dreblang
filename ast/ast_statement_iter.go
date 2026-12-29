@@ -1,7 +1,8 @@
 package ast
 
 import (
-	"math/rand"
+	"fmt"
+	"sync/atomic"
 
 	"github.com/dreblang/dreblang/token"
 )
@@ -19,20 +20,24 @@ func (ls *IterStatement) String() string {
 	return ""
 }
 
-func RandStringBytes(n int) string {
-	const letterBytes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = letterBytes[rand.Intn(len(letterBytes))]
-	}
-	return string(b)
-}
+// iterCount numbers the hidden variables of each iter statement
+var iterCount atomic.Int64
 
 func (is *IterStatement) ConvertToLoop() []Statement {
 	stmts := []Statement{}
 
-	identName := RandStringBytes(16)
+	// `$` cannot appear in source, so these can't clash with the program's names
+	n := iterCount.Add(1)
+	identName := fmt.Sprintf("$index%d", n)
 	ident := &Identifier{Value: identName}
+	sequence := &Identifier{Value: fmt.Sprintf("$sequence%d", n)}
+
+	// The sequence expression is evaluated once
+	stmts = append(stmts, &LetStatement{
+		Token: token.Token{Type: token.Let},
+		Name:  sequence,
+		Value: is.Expression,
+	})
 
 	stmt1 := &LetStatement{
 		Token: token.Token{Type: token.Let},
@@ -49,7 +54,7 @@ func (is *IterStatement) ConvertToLoop() []Statement {
 		&LetStatement{
 			Name: is.Identifier,
 			Value: &IndexExpression{
-				Left:     is.Expression,
+				Left:     sequence,
 				Index:    ident,
 				HasSkip:  false,
 				HasUpper: false,
@@ -79,8 +84,8 @@ func (is *IterStatement) ConvertToLoop() []Statement {
 				Left:     &Identifier{Value: identName},
 				Operator: token.LessThan,
 				Right: &CallExpression{
-					Function:  &Identifier{Value: "len"},
-					Arguments: []Expression{is.Expression},
+					Function:  &Identifier{Value: "$len"},
+					Arguments: []Expression{sequence},
 				},
 			},
 			Consequence: &BlockStatement{

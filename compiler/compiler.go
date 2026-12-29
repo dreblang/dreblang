@@ -2,8 +2,6 @@ package compiler
 
 import (
 	"fmt"
-	"io/ioutil"
-	"log"
 	"os"
 	"path"
 	"plugin"
@@ -26,6 +24,9 @@ type Compiler struct {
 	symbolTable         *SymbolTable
 	scopes              []CompilationScope
 	scopeIndex          int
+
+	loading map[string]bool // source modules currently being compiled
+	err     error           // first operand overflow, reported by Compile
 }
 
 type Bytecode struct {
@@ -90,87 +91,8 @@ func (c *Compiler) Compile(node ast.Node) error {
 		c.emit(code.OpPop)
 
 	case *ast.InfixExpression:
-		if node.Operator == "<" {
-			err := c.Compile(node.Right)
-			if err != nil {
-				return err
-			}
-
-			err = c.Compile(node.Left)
-			if err != nil {
-				return err
-			}
-			c.emit(code.OpGreaterThan)
-			return nil
-		} else if node.Operator == "<=" {
-			err := c.Compile(node.Right)
-			if err != nil {
-				return err
-			}
-
-			err = c.Compile(node.Left)
-			if err != nil {
-				return err
-			}
-			c.emit(code.OpGreaterOrEqual)
-			return nil
-
-		} else if node.Operator == "=" {
-			var symbol Symbol
-			switch leftNode := node.Left.(type) {
-			case *ast.Identifier:
-				symbol = c.symbolTable.Define(leftNode.String())
-			}
-			err := c.Compile(node.Right)
-			if err != nil {
-				return err
-			}
-
-			switch leftNode := node.Left.(type) {
-			case *ast.Identifier:
-				c.saveSymbol(symbol)
-
-			case *ast.IndexExpression:
-				c.Compile(leftNode.Left)
-				if leftNode.Index != nil {
-					err = c.Compile(leftNode.Index)
-					if err != nil {
-						return err
-					}
-				} else {
-					c.emit(code.OpConstant, c.addConstant(&object.Integer{}))
-				}
-
-				if leftNode.IndexUpper != nil {
-					err = c.Compile(leftNode.IndexUpper)
-					if err != nil {
-						return err
-					}
-				} else {
-					c.emit(code.OpNull)
-				}
-				c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(leftNode.HasUpper)))
-
-				if leftNode.IndexSkip != nil {
-					err = c.Compile(leftNode.IndexSkip)
-					if err != nil {
-						return err
-					}
-				} else {
-					c.emit(code.OpConstant, c.addConstant(&object.Integer{Value: 1}))
-				}
-				c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(leftNode.HasSkip)))
-				c.emit(code.OpIndexSet)
-
-			case *ast.InfixExpression:
-				if leftNode.Operator == "." {
-					c.emit(code.OpConstant, c.addConstant(&object.String{Value: leftNode.Right.String()}))
-					c.Compile(leftNode.Left)
-					c.emit(code.OpMemberSet)
-				}
-			}
-
-			return nil
+		if node.Operator == "=" {
+			return c.compileAssignment(node)
 		}
 
 		err := c.Compile(node.Left)
@@ -194,6 +116,10 @@ func (c *Compiler) Compile(node ast.Node) error {
 			c.emit(code.OpDiv)
 		case "%":
 			c.emit(code.OpMod)
+		case "<":
+			c.emit(code.OpLessThan)
+		case "<=":
+			c.emit(code.OpLessOrEqual)
 		case ">":
 			c.emit(code.OpGreaterThan)
 		case ">=":
@@ -233,13 +159,9 @@ func (c *Compiler) Compile(node ast.Node) error {
 		// Emit an `OpJumpNotTruthy` with a bogus value
 		jumpNotTruthyPos := c.emit(code.OpJumpNotTruthy, 9999)
 
-		err = c.Compile(node.Consequence)
+		err = c.compileBlockValue(node.Consequence)
 		if err != nil {
 			return err
-		}
-
-		if c.lastInstructionIs(code.OpPop) {
-			c.removeLastPop()
 		}
 
 		// Emit an `OpJump` with a bogus value
@@ -251,13 +173,9 @@ func (c *Compiler) Compile(node ast.Node) error {
 		if node.Alternative == nil {
 			c.emit(code.OpNull)
 		} else {
-			err := c.Compile(node.Alternative)
+			err := c.compileBlockValue(node.Alternative)
 			if err != nil {
 				return err
-			}
-
-			if c.lastInstructionIs(code.OpPop) {
-				c.removeLastPop()
 			}
 		}
 
@@ -283,42 +201,13 @@ func (c *Compiler) Compile(node ast.Node) error {
 
 		afterConsequencePos := len(c.currentInstructions())
 		c.changeOperand(jumpNotTruthyPos, afterConsequencePos)
+		// A loop is an expression and evaluates to null
+		c.emit(code.OpNull)
 
 	case *ast.IndexExpression:
-		err := c.Compile(node.Left)
-		if err != nil {
+		if err := c.compileIndexOperands(node, code.OpConstant); err != nil {
 			return err
 		}
-
-		if node.Index != nil {
-			err = c.Compile(node.Index)
-			if err != nil {
-				return err
-			}
-		} else {
-			c.emit(code.OpConstant, c.addConstant(&object.Integer{}))
-		}
-
-		if node.IndexUpper != nil {
-			err = c.Compile(node.IndexUpper)
-			if err != nil {
-				return err
-			}
-		} else {
-			c.emit(code.OpConstant, c.addConstant(object.NullObject))
-		}
-		c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(node.HasUpper)))
-
-		if node.IndexSkip != nil {
-			err = c.Compile(node.IndexSkip)
-			if err != nil {
-				return err
-			}
-		} else {
-			c.emit(code.OpConstant, c.addConstant(&object.Integer{Value: 1}))
-		}
-		c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(node.HasSkip)))
-
 		c.emit(code.OpIndex)
 
 	case *ast.CallExpression:
@@ -345,13 +234,24 @@ func (c *Compiler) Compile(node ast.Node) error {
 		}
 
 	case *ast.LetStatement:
-		symbol := c.symbolTable.Define(node.Name.Value)
+		// A function is defined before its body so that it can call itself.
+		// Any other value is compiled first, so that it sees the outer name.
+		var symbol Symbol
+		_, isFunction := node.Value.(*ast.FunctionLiteral)
+		if isFunction {
+			symbol = c.symbolTable.Define(node.Name.Value)
+		}
+
 		err := c.Compile(node.Value)
 		if err != nil {
 			return err
 		}
 
+		if !isFunction {
+			symbol = c.symbolTable.Define(node.Name.Value)
+		}
 		c.saveSymbol(symbol)
+		c.emit(code.OpPop)
 
 	case *ast.ReturnStatement:
 		err := c.Compile(node.ReturnValue)
@@ -408,17 +308,16 @@ func (c *Compiler) Compile(node ast.Node) error {
 		})
 
 		for _, k := range keys {
-			err := c.Compile(k)
-			if err != nil {
-				err = c.Compile(
-					&ast.StringLiteral{
-						Token: token.Token{},
-						Value: k.String(),
-					},
-				)
-				if err != nil {
-					return err
+			var key ast.Expression = k
+			// A bare name that is not a variable is used as a string key
+			if ident, ok := k.(*ast.Identifier); ok {
+				if _, defined := c.symbolTable.Resolve(ident.Value); !defined {
+					key = &ast.StringLiteral{Token: token.Token{}, Value: ident.Value}
 				}
+			}
+			err := c.Compile(key)
+			if err != nil {
+				return err
 			}
 			err = c.Compile(node.Pairs[k])
 			if err != nil {
@@ -440,10 +339,11 @@ func (c *Compiler) Compile(node ast.Node) error {
 			return err
 		}
 
-		if c.lastInstructionIs(code.OpPop) {
+		switch lastStatement(node.Body).(type) {
+		case *ast.ExpressionStatement:
 			c.replaceLastPopWithReturn()
-		}
-		if !c.lastInstructionIs(code.OpReturnValue) {
+		case *ast.ReturnStatement:
+		default:
 			c.emit(code.OpReturn)
 		}
 
@@ -452,7 +352,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 		instructions := c.leaveScope()
 
 		for _, s := range freeSymbols {
-			c.loadSymbol(s)
+			c.captureSymbol(s)
 		}
 
 		compiledFn := &object.CompiledFunction{
@@ -478,6 +378,10 @@ func (c *Compiler) Compile(node ast.Node) error {
 		numLocals := c.symbolTable.numDefinitions
 		instructions := c.leaveScope()
 
+		for _, s := range freeSymbols {
+			c.captureSymbol(s)
+		}
+
 		compiledFn := &object.CompiledFunction{
 			Instructions:  instructions,
 			NumLocals:     numLocals,
@@ -489,6 +393,7 @@ func (c *Compiler) Compile(node ast.Node) error {
 
 		symbol := c.symbolTable.Define(node.Name.Value)
 		c.saveSymbol(symbol)
+		c.emit(code.OpPop)
 
 	case *ast.ExportStatement:
 		nameConst := c.addConstant(&object.String{Value: node.Identifier.Value})
@@ -501,12 +406,127 @@ func (c *Compiler) Compile(node ast.Node) error {
 		c.emit(code.OpExport)
 
 	case *ast.LoadStatement:
-		c.loadModule(node.Identifier.Value)
+		if err := c.loadModule(node.Identifier.Value); err != nil {
+			return err
+		}
 
 	default:
-		fmt.Println("Unknown ast type!", node)
+		return fmt.Errorf("unknown syntax: %T", node)
 	}
 
+	return c.err
+}
+
+func (c *Compiler) compileAssignment(node *ast.InfixExpression) error {
+	switch left := node.Left.(type) {
+	case *ast.Identifier:
+		var symbol Symbol
+		_, defined := c.symbolTable.Resolve(left.Value)
+		_, isFunction := node.Right.(*ast.FunctionLiteral)
+		if defined || isFunction {
+			if defined {
+				symbol, _ = c.symbolTable.Resolve(left.Value)
+			} else {
+				symbol = c.symbolTable.Define(left.Value)
+			}
+		}
+		if err := c.Compile(node.Right); err != nil {
+			return err
+		}
+		if !defined && !isFunction {
+			symbol = c.symbolTable.Define(left.Value)
+		}
+		if symbol.Scope == BuiltinScope {
+			return fmt.Errorf("cannot assign to builtin %s", left.Value)
+		}
+		c.saveSymbol(symbol)
+
+	case *ast.IndexExpression:
+		if err := c.Compile(node.Right); err != nil {
+			return err
+		}
+		if err := c.compileIndexOperands(left, code.OpNull); err != nil {
+			return err
+		}
+		c.emit(code.OpIndexSet)
+
+	case *ast.InfixExpression:
+		if left.Operator != "." {
+			return fmt.Errorf("cannot assign to %s", left.String())
+		}
+		if err := c.Compile(node.Right); err != nil {
+			return err
+		}
+		c.emit(code.OpConstant, c.addConstant(&object.String{Value: left.Right.String()}))
+		if err := c.Compile(left.Left); err != nil {
+			return err
+		}
+		c.emit(code.OpMemberSet)
+
+	default:
+		return fmt.Errorf("cannot assign to this expression")
+	}
+
+	return c.err
+}
+
+// compileIndexOperands emits the six operands of OpIndex and OpIndexSet
+func (c *Compiler) compileIndexOperands(node *ast.IndexExpression, noUpper code.Opcode) error {
+	if err := c.Compile(node.Left); err != nil {
+		return err
+	}
+
+	if node.Index != nil {
+		if err := c.Compile(node.Index); err != nil {
+			return err
+		}
+	} else {
+		c.emit(code.OpConstant, c.addConstant(&object.Integer{}))
+	}
+
+	if node.IndexUpper != nil {
+		if err := c.Compile(node.IndexUpper); err != nil {
+			return err
+		}
+	} else if noUpper == code.OpNull {
+		c.emit(code.OpNull)
+	} else {
+		c.emit(code.OpConstant, c.addConstant(object.NullObject))
+	}
+	c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(node.HasUpper)))
+
+	if node.IndexSkip != nil {
+		if err := c.Compile(node.IndexSkip); err != nil {
+			return err
+		}
+	} else {
+		c.emit(code.OpConstant, c.addConstant(&object.Integer{Value: 1}))
+	}
+	c.emit(code.OpConstant, c.addConstant(object.NativeBoolToBooleanObject(node.HasSkip)))
+
+	return nil
+}
+
+func lastStatement(block *ast.BlockStatement) ast.Statement {
+	if len(block.Statements) == 0 {
+		return nil
+	}
+	return block.Statements[len(block.Statements)-1]
+}
+
+// compileBlockValue compiles a block that must leave exactly one value
+func (c *Compiler) compileBlockValue(block *ast.BlockStatement) error {
+	if err := c.Compile(block); err != nil {
+		return err
+	}
+
+	switch lastStatement(block).(type) {
+	case *ast.ExpressionStatement:
+		c.removeLastPop()
+	case *ast.ReturnStatement:
+	default:
+		c.emit(code.OpNull)
+	}
 	return nil
 }
 
@@ -548,7 +568,13 @@ func (c *Compiler) SearchSource(m string) *string {
 
 func (c *Compiler) addConstant(obj object.Object) int {
 	for idx, v := range c.constants {
-		if obj.Equals(v) {
+		// Only scalars of the same type are shared: 1 and 1.0 are distinct
+		switch obj.(type) {
+		case *object.Integer, *object.Float, *object.String, *object.Boolean, *object.Null:
+		default:
+			continue
+		}
+		if obj.Type() == v.Type() && obj.Equals(v) {
 			return idx
 		}
 	}
@@ -557,12 +583,24 @@ func (c *Compiler) addConstant(obj object.Object) int {
 }
 
 func (c *Compiler) emit(op code.Opcode, operands ...int) int {
-	ins := code.Make(op, operands...)
+	ins := c.makeInstruction(op, operands...)
 	pos := c.addInstruction(ins)
 
 	c.setLastInstruction(op, pos)
 
 	return pos
+}
+
+func (c *Compiler) makeInstruction(op code.Opcode, operands ...int) []byte {
+	if def, err := code.Lookup(byte(op)); err == nil {
+		for i, operand := range operands {
+			limit := 1 << (8 * def.OperandWidths[i])
+			if operand >= limit && c.err == nil {
+				c.err = fmt.Errorf("program too large: %s operand %d exceeds %d", def.Name, operand, limit-1)
+			}
+		}
+	}
+	return code.Make(op, operands...)
 }
 
 func (c *Compiler) addInstruction(ins []byte) int {
@@ -615,7 +653,7 @@ func (c *Compiler) replaceInstruction(pos int, newInstruction []byte) {
 
 func (c *Compiler) changeOperand(opPos int, operand int) {
 	op := code.Opcode(c.currentInstructions()[opPos])
-	newInstruction := code.Make(op, operand)
+	newInstruction := c.makeInstruction(op, operand)
 
 	c.replaceInstruction(opPos, newInstruction)
 }
@@ -652,7 +690,7 @@ func (c *Compiler) replaceLastPopWithReturn() {
 	c.scopes[c.scopeIndex].lastInstruction.Opcode = code.OpReturnValue
 }
 
-func (c *Compiler) loadModule(m string) {
+func (c *Compiler) loadModule(m string) error {
 	var scope *object.Scope
 	if loader, ok := coreModules[m]; ok {
 		scope = loader()
@@ -662,32 +700,44 @@ func (c *Compiler) loadModule(m string) {
 		// TODO: Look for module in search paths
 		plg, err := plugin.Open(*pluginFile)
 		if err != nil {
-			fmt.Println("Plugin error: ", err)
-			return
+			return fmt.Errorf("plugin %s: %w", m, err)
 		}
 		sym, err := plg.Lookup("Load")
 		if err != nil {
-			fmt.Println("Lookup error: ", err)
-			return
+			return fmt.Errorf("plugin %s: %w", m, err)
 		}
-		scope = sym.(func() *object.Scope)()
+		load, ok := sym.(func() *object.Scope)
+		if !ok {
+			return fmt.Errorf("plugin %s: Load has the wrong signature", m)
+		}
+		scope = load()
 	}
 
 	if sourceFile := c.SearchSource(m); scope == nil && sourceFile != nil {
-		text, _ := ioutil.ReadFile(*sourceFile)
-		l := lexer.New(string(text))
-		p := parser.New(l)
-		program := p.ParseProgram()
-
-		err := c.Compile(program)
-		if err != nil {
-			log.Fatalln("Compile error:", err)
+		if c.loading[m] {
+			return fmt.Errorf("circular load of module %s", m)
 		}
-		return
+		text, err := os.ReadFile(*sourceFile)
+		if err != nil {
+			return fmt.Errorf("module %s: %w", m, err)
+		}
+		p := parser.New(lexer.New(string(text)))
+		program := p.ParseProgram()
+		if len(p.Errors()) > 0 {
+			return fmt.Errorf("module %s: parse error: %s", m, strings.Join(p.Errors(), "; "))
+		}
+
+		if c.loading == nil {
+			c.loading = map[string]bool{}
+		}
+		c.loading[m] = true
+		defer delete(c.loading, m)
+
+		return c.Compile(program)
 	}
 
 	if scope == nil {
-		log.Fatalf("Failed to load scope: [%s], Exiting...\n", m)
+		return fmt.Errorf("failed to load module %s", m)
 	}
 
 	si := c.addConstant(scope)
@@ -696,6 +746,19 @@ func (c *Compiler) loadModule(m string) {
 	ssym := c.symbolTable.Define(m)
 	c.saveSymbol(ssym)
 	c.emit(code.OpPop)
+	return nil
+}
+
+// captureSymbol pushes a variable itself, not its value, for a new closure
+func (c *Compiler) captureSymbol(s Symbol) {
+	switch s.Scope {
+	case LocalScope:
+		c.emit(code.OpCaptureLocal, s.Index)
+	case FreeScope:
+		c.emit(code.OpCaptureFree, s.Index)
+	default:
+		c.loadSymbol(s)
+	}
 }
 
 func (c *Compiler) loadSymbol(s Symbol) {

@@ -506,18 +506,6 @@ func TestBuiltinFunctions(t *testing.T) {
 		{`len("")`, 0},
 		{`len("four")`, 4},
 		{`len("hello world")`, 11},
-		{
-			`len(1)`,
-			&object.Error{
-				Message: fmt.Sprintf("argument to %q not supported, got %s", object.BuiltinFuncNameLen, object.IntegerObj),
-			},
-		},
-		{
-			`len("one", "two")`,
-			&object.Error{
-				Message: "wrong number of arguments. got=2, want=1",
-			},
-		},
 		{`len([1, 2, 3])`, 3},
 		{`len([])`, 0},
 		{`print("hello", "world!")`, Null},
@@ -668,12 +656,20 @@ func TestTypeConversions(t *testing.T) {
 func TestErrors(t *testing.T) {
 	tests := []vmTestCase{
 		{
+			input:    `len(1)`,
+			expected: `argument to "len" not supported, got Integer`,
+		},
+		{
+			input:    `len("one", "two")`,
+			expected: `wrong number of arguments. got=2, want=1`,
+		},
+		{
 			input:    `a = 10; a(100)`,
 			expected: `calling non-function and non-built-in`,
 		},
 		{
 			input:    `a = fn(){100;}; a < 10`,
-			expected: `type mismatch: Integer > Closure`,
+			expected: `unknownOperatorError: Closure < Integer`,
 		},
 		{
 			input:    `a = fn(){100;}; a + 10`,

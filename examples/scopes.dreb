@@ -7,7 +7,7 @@ scope math {
 
 scope test {
   let a = 100;
-  let fun = fn() { let a = a + 1; return a; }
+  let fun = fn() { a = a + 1; return a; }
   export fun
 }
 

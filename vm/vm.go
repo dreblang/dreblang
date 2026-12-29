@@ -108,6 +108,10 @@ func (vm *VM) Run() error {
 			err = vm.executeComparison("==")
 		case code.OpNotEqual:
 			err = vm.executeComparison("!=")
+		case code.OpLessThan:
+			err = vm.executeComparison("<")
+		case code.OpLessOrEqual:
+			err = vm.executeComparison("<=")
 		case code.OpGreaterThan:
 			err = vm.executeComparison(">")
 		case code.OpGreaterOrEqual:
@@ -140,7 +144,11 @@ func (vm *VM) Run() error {
 			globalIndex := code.ReadUint16(ins[ip+1:])
 			vm.curFrame.ip += 2
 
-			err = vm.push(vm.globals[globalIndex])
+			val := vm.globals[globalIndex]
+			if val == nil {
+				val = Null
+			}
+			err = vm.push(val)
 		case code.OpArray:
 			numElements := int(code.ReadUint16(ins[ip+1:]))
 			vm.curFrame.ip += 2
@@ -153,9 +161,9 @@ func (vm *VM) Run() error {
 			numElements := int(code.ReadUint16(ins[ip+1:]))
 			vm.curFrame.ip += 2
 
-			hash, err := vm.buildHash(vm.sp-numElements, vm.sp)
-			if err != nil {
-				return err
+			hash, hashErr := vm.buildHash(vm.sp-numElements, vm.sp)
+			if hashErr != nil {
+				return hashErr
 			}
 			vm.sp = vm.sp - numElements
 
@@ -178,6 +186,10 @@ func (vm *VM) Run() error {
 			left := vm.pop()
 			right := vm.pop()
 			err = vm.executeIndexSetExpression(left, index, indexUpper, indexSkip, hasUpper, hasSkip, right)
+			if err == nil {
+				// An assignment evaluates to the assigned value
+				err = vm.push(right)
+			}
 
 		case code.OpCall:
 			numArgs := code.ReadUint8(ins[ip+1:])
@@ -186,6 +198,11 @@ func (vm *VM) Run() error {
 			err = vm.executeCall(int(numArgs))
 		case code.OpReturnValue:
 			returnValue := vm.pop()
+
+			// `return` at the top level ends the program
+			if vm.framesIndex == 1 {
+				return nil
+			}
 
 			frame := vm.popFrame()
 			vm.sp = frame.basePointer - 1
@@ -200,17 +217,36 @@ func (vm *VM) Run() error {
 			localIndex := code.ReadUint8(ins[ip+1:])
 			vm.curFrame.ip++
 
-			frame := vm.curFrame
+			slot := vm.curFrame.basePointer + int(localIndex)
 			val := vm.pop()
-			vm.stack[frame.basePointer+int(localIndex)] = val
+			if cell, ok := vm.stack[slot].(*object.Cell); ok {
+				cell.Value = val
+			} else {
+				vm.stack[slot] = val
+			}
 			err = vm.push(val)
 		case code.OpGetLocal:
 			localIndex := code.ReadUint8(ins[ip+1:])
 			vm.curFrame.ip++
 
-			frame := vm.curFrame
+			err = vm.push(deref(vm.stack[vm.curFrame.basePointer+int(localIndex)]))
+		case code.OpCaptureLocal:
+			localIndex := code.ReadUint8(ins[ip+1:])
+			vm.curFrame.ip++
 
-			err = vm.push(vm.stack[frame.basePointer+int(localIndex)])
+			// Move the variable into a cell that the closure shares
+			slot := vm.curFrame.basePointer + int(localIndex)
+			cell, ok := vm.stack[slot].(*object.Cell)
+			if !ok {
+				cell = &object.Cell{Value: vm.stack[slot]}
+				vm.stack[slot] = cell
+			}
+			err = vm.push(cell)
+		case code.OpCaptureFree:
+			freeIndex := code.ReadUint8(ins[ip+1:])
+			vm.curFrame.ip++
+
+			err = vm.push(vm.curFrame.cl.Free[freeIndex])
 		case code.OpGetBuiltin:
 			builtinIndex := code.ReadUint8(ins[ip+1:])
 			vm.curFrame.ip++
@@ -229,29 +265,30 @@ func (vm *VM) Run() error {
 			freeIndex := code.ReadUint8(ins[ip+1:])
 			vm.curFrame.ip++
 
-			currentClosure := vm.curFrame.cl
 			val := vm.pop()
-			currentClosure.Free[freeIndex] = val
+			if cell, ok := vm.curFrame.cl.Free[freeIndex].(*object.Cell); ok {
+				cell.Value = val
+			} else {
+				vm.curFrame.cl.Free[freeIndex] = val
+			}
 			err = vm.push(val)
 
 		case code.OpGetFree:
 			freeIndex := code.ReadUint8(ins[ip+1:])
 			vm.curFrame.ip++
 
-			currentClosure := vm.curFrame.cl
-			err = vm.push(currentClosure.Free[freeIndex])
+			err = vm.push(deref(vm.curFrame.cl.Free[freeIndex]))
 
 		case code.OpScope:
 			scopeObj := &object.Scope{
 				Exports: vm.curFrame.cl.Exports,
 			}
-			vm.push(scopeObj)
+			err = vm.push(scopeObj)
 
 		case code.OpScopeResolve:
 			name := vm.pop()
 			scope := vm.pop()
-			callable := scope.GetMember(name.String())
-			vm.push(callable)
+			err = vm.pushMember(scope, name.String())
 
 		case code.OpExport:
 			val := vm.pop()
@@ -268,7 +305,17 @@ func (vm *VM) Run() error {
 }
 
 func (vm *VM) LastPoppedStackElem() object.Object {
-	return vm.stack[vm.sp]
+	if vm.sp >= StackSize || vm.stack[vm.sp] == nil {
+		return Null
+	}
+	return deref(vm.stack[vm.sp])
+}
+
+func deref(o object.Object) object.Object {
+	if cell, ok := o.(*object.Cell); ok {
+		return cell.Value
+	}
+	return o
 }
 
 func (vm *VM) push(o object.Object) error {
@@ -296,26 +343,35 @@ func (vm *VM) executeBinaryOperation(op string) error {
 	right := vm.pop()
 	left := vm.pop()
 
-	if leftOp, ok := left.(object.InfixOperatorObject); ok {
-		result := leftOp.InfixOperation(op, right)
-		if result.Type() != object.ErrorObj {
-			vm.push(result)
-			return nil
-		} else {
-			return fmt.Errorf(result.(*object.Error).Message)
-		}
-	} else {
-		return fmt.Errorf("%s: %s %s %s", "unknown eval operator", left.Type(), op, right.Type())
+	leftOp, ok := left.(object.InfixOperatorObject)
+	if !ok {
+		return fmt.Errorf("unknown eval operator: %s %s %s", left.Type(), op, right.Type())
 	}
+
+	result := leftOp.InfixOperation(op, right)
+	if errObj, isErr := result.(*object.Error); isErr {
+		return errors.New(errObj.Message)
+	}
+	return vm.push(result)
 }
 
 func (vm *VM) executeMemberOperation(op code.Opcode) error {
 	right := vm.pop()
 	left := vm.pop()
 
-	result := left.GetMember(right.String())
-	vm.push(result)
-	return nil
+	return vm.pushMember(left, right.String())
+}
+
+func (vm *VM) pushMember(obj object.Object, name string) error {
+	result := obj.GetMember(name)
+	if errObj, isErr := result.(*object.Error); isErr {
+		// A missing hash key is null, as it is with `hash["key"]`
+		if obj.Type() == object.HashObj {
+			return vm.push(Null)
+		}
+		return errors.New(errObj.Message)
+	}
+	return vm.push(result)
 }
 
 func (vm *VM) executeMemberSetOperation(op code.Opcode) error {
@@ -324,29 +380,36 @@ func (vm *VM) executeMemberSetOperation(op code.Opcode) error {
 	right := vm.pop()
 
 	result := left.SetMember(member.String(), right)
-	if result.Type() != object.ErrorObj {
-		vm.push(result)
-		return nil
+	if errObj, isErr := result.(*object.Error); isErr {
+		return errors.New(errObj.Message)
 	}
-
-	return fmt.Errorf(result.(*object.Error).Message)
+	return vm.push(result)
 }
 
 func (vm *VM) executeComparison(op string) error {
 	right := vm.pop()
 	left := vm.pop()
 
-	if leftOp, ok := left.(object.InfixOperatorObject); ok {
-		result := leftOp.InfixOperation(op, right)
-		if result.Type() != object.ErrorObj {
-			vm.push(result)
-			return nil
-		} else {
-			return fmt.Errorf(result.(*object.Error).Message)
+	// Every type can be tested for equality
+	if op == "==" || op == "!=" {
+		equal := left.Equals(right)
+		// NaN is the one value that is not equal to itself
+		if left == right && left.Type() != object.FloatObj {
+			equal = true
 		}
-	} else {
-		return fmt.Errorf("%s: %s %s %s", "unknownOperatorError", left.Type(), op, right.Type())
+		return vm.push(object.NativeBoolToBooleanObject(equal == (op == "==")))
 	}
+
+	leftOp, ok := left.(object.InfixOperatorObject)
+	if !ok {
+		return fmt.Errorf("unknownOperatorError: %s %s %s", left.Type(), op, right.Type())
+	}
+
+	result := leftOp.InfixOperation(op, right)
+	if errObj, isErr := result.(*object.Error); isErr {
+		return errors.New(errObj.Message)
+	}
+	return vm.push(result)
 }
 
 func (vm *VM) executeBangOperator() error {
@@ -378,110 +441,158 @@ func (vm *VM) executeMinusOperator() error {
 }
 
 func (vm *VM) executeIndexExpression(left, index, indexUpper, indexSkip, hasUpper, hasSkip object.Object) error {
-	switch {
-	case left.Type() == object.ArrayObj:
-		return vm.executeArrayIndex(left, index, indexUpper, indexSkip, hasUpper, hasSkip)
+	switch left := left.(type) {
+	case *object.Array:
+		if !isTruthy(hasUpper) {
+			i, ok, err := elementIndex(index, len(left.Elements))
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return vm.push(Null)
+			}
+			return vm.push(left.Elements[i])
+		}
 
-	case left.Type() == object.HashObj:
+		positions, err := slicePositions(index, indexUpper, indexSkip, hasSkip, len(left.Elements))
+		if err != nil {
+			return err
+		}
+		elements := make([]object.Object, len(positions))
+		for n, i := range positions {
+			elements[n] = left.Elements[i]
+		}
+		return vm.push(&object.Array{Elements: elements})
+
+	case *object.String:
+		if !isTruthy(hasUpper) {
+			i, ok, err := elementIndex(index, len(left.Value))
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return vm.push(Null)
+			}
+			return vm.push(&object.String{Value: left.Value[i : i+1]})
+		}
+
+		positions, err := slicePositions(index, indexUpper, indexSkip, hasSkip, len(left.Value))
+		if err != nil {
+			return err
+		}
+		chars := make([]byte, len(positions))
+		for n, i := range positions {
+			chars[n] = left.Value[i]
+		}
+		return vm.push(&object.String{Value: string(chars)})
+
+	case *object.Hash:
+		if isTruthy(hasUpper) {
+			return fmt.Errorf("cannot slice a hash")
+		}
 		return vm.executeHashIndex(left, index)
+
 	default:
 		return fmt.Errorf("index operator not supported: %s", left.Type())
 	}
 }
 
-func (vm *VM) executeIndexSetExpression(left, index, indexUpper, indexSkip, hasUpper, hasSkip, right object.Object) error {
-	switch {
-	case left.Type() == object.ArrayObj:
-		return vm.executeArrayIndexSet(left, index, indexUpper, indexSkip, hasUpper, hasSkip, right)
+func intValue(o object.Object) (int64, error) {
+	i, ok := o.(*object.Integer)
+	if !ok {
+		return 0, fmt.Errorf("index must be an Integer, got %s", o.Type())
+	}
+	return i.Value, nil
+}
 
-	case left.Type() == object.HashObj:
+// elementIndex resolves a possibly negative index; ok is false when out of range
+func elementIndex(index object.Object, length int) (int64, bool, error) {
+	i, err := intValue(index)
+	if err != nil {
+		return 0, false, err
+	}
+	if i < 0 {
+		i += int64(length)
+	}
+	return i, i >= 0 && i < int64(length), nil
+}
+
+// slicePositions lists the positions selected by [start, end, step]
+func slicePositions(start, end, step, hasStep object.Object, length int) ([]int64, error) {
+	max := int64(length)
+	bound := func(o object.Object) (int64, error) {
+		i, err := intValue(o)
+		if err != nil {
+			return 0, err
+		}
+		if i < 0 {
+			i += max
+		}
+		if i < 0 {
+			return 0, nil
+		}
+		if i > max {
+			return max, nil
+		}
+		return i, nil
+	}
+
+	from, err := bound(start)
+	if err != nil {
+		return nil, err
+	}
+	to := max
+	if end != object.NullObject {
+		if to, err = bound(end); err != nil {
+			return nil, err
+		}
+	}
+
+	inc := int64(1)
+	if isTruthy(hasStep) {
+		if inc, err = intValue(step); err != nil {
+			return nil, err
+		}
+		if inc <= 0 {
+			return nil, fmt.Errorf("slice step must be positive, got %d", inc)
+		}
+	}
+
+	positions := []int64{}
+	for i := from; i < to; i += inc {
+		positions = append(positions, i)
+		if inc >= max {
+			break // also avoids overflow on a huge step
+		}
+	}
+	return positions, nil
+}
+
+func (vm *VM) executeIndexSetExpression(left, index, indexUpper, indexSkip, hasUpper, hasSkip, right object.Object) error {
+	switch left := left.(type) {
+	case *object.Array:
+		if isTruthy(hasUpper) {
+			return fmt.Errorf("Cannot assign range!")
+		}
+		i, ok, err := elementIndex(index, len(left.Elements))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("index out of bounds")
+		}
+		left.Elements[i] = right
+		return nil
+
+	case *object.Hash:
+		if isTruthy(hasUpper) {
+			return fmt.Errorf("Cannot assign range!")
+		}
 		return vm.executeHashIndexSet(left, index, right)
+
 	default:
 		return fmt.Errorf("index set operator not supported: %s", left.Type())
 	}
-}
-
-func (vm *VM) executeArrayIndex(array, index, indexUpper, indexSkip, hasUpper, hasSkip object.Object) error {
-	arrayObject := array.(*object.Array)
-	idx := index.(*object.Integer).Value
-	max := int64(len(arrayObject.Elements))
-
-	var idxUpper int64 = max
-
-	if idx < 0 {
-		idx = max + idx
-	}
-
-	if !isTruthy(hasUpper) {
-		if idx < 0 || idx >= max {
-			return vm.push(Null)
-		}
-
-		return vm.push(arrayObject.Elements[idx])
-	}
-
-	if indexUpper != object.NullObject {
-		idxUpper = indexUpper.(*object.Integer).Value
-	}
-	if idxUpper < 0 {
-		idxUpper += max
-	}
-
-	var inc int64 = 1
-	if isTruthy(hasSkip) {
-		inc = indexSkip.(*object.Integer).Value
-	}
-
-	elements := make([]object.Object, 0)
-
-	for i := idx; i < idxUpper; i += inc {
-		elements = append(elements, arrayObject.Elements[i])
-	}
-	return vm.push(&object.Array{
-		Elements: elements,
-	})
-}
-
-func (vm *VM) executeArrayIndexSet(array, index, indexUpper, indexSkip, hasUpper, hasSkip, right object.Object) error {
-	arrayObject := array.(*object.Array)
-	idx := index.(*object.Integer).Value
-	max := int64(len(arrayObject.Elements))
-
-	// var idxUpper int64 = max
-
-	if idx < 0 {
-		idx = max + idx
-	}
-
-	if !isTruthy(hasUpper) {
-		if idx >= max {
-			return fmt.Errorf("index out of bounds")
-		}
-		arrayObject.Elements[idx] = right
-		return nil
-	}
-	return fmt.Errorf("Cannot assign range!")
-	// TODO: Implement setting of array
-	// if indexUpper != object.NullObject {
-	// 	idxUpper = indexUpper.(*object.Integer).Value
-	// }
-	// if idxUpper < 0 {
-	// 	idxUpper += max
-	// }
-
-	// var inc int64 = 1
-	// if isTruthy(hasSkip) {
-	// 	inc = indexSkip.(*object.Integer).Value
-	// }
-
-	// elements := make([]object.Object, 0)
-
-	// for i := idx; i < idxUpper; i += inc {
-	// 	elements = append(elements, arrayObject.Elements[i])
-	// }
-	// return vm.push(&object.Array{
-	// 	Elements: elements,
-	// })
 }
 
 func (vm *VM) executeHashIndex(hash, index object.Object) error {
@@ -588,12 +699,20 @@ func (vm *VM) callClosure(cl *object.Closure, numArgs int) error {
 	}
 
 	frame := NewFrame(cl, vm.sp-numArgs)
+	top := frame.basePointer + cl.Fn.NumLocals
+	if top >= StackSize {
+		return stackOverflowErr
+	}
 	err := vm.pushFrame(frame)
 	if err != nil {
 		return err
 	}
 
-	vm.sp = frame.basePointer + cl.Fn.NumLocals
+	// Clear the non-parameter locals: a stale cell here would still be shared
+	for i := vm.sp; i < top; i++ {
+		vm.stack[i] = Null
+	}
+	vm.sp = top
 
 	return nil
 }
@@ -604,13 +723,7 @@ func (vm *VM) callBuiltin(builtin *object.Builtin, numArgs int) error {
 	result := builtin.Fn(args...)
 	vm.sp = vm.sp - numArgs - 1
 
-	if result != nil {
-		vm.push(result)
-	} else {
-		vm.push(Null)
-	}
-
-	return nil
+	return vm.pushResult(result)
 }
 
 func (vm *VM) callMember(memberfn *object.MemberFn, numArgs int) error {
@@ -619,13 +732,18 @@ func (vm *VM) callMember(memberfn *object.MemberFn, numArgs int) error {
 	result := memberfn.Fn(memberfn.Obj, args...)
 	vm.sp = vm.sp - numArgs - 1
 
-	if result != nil {
-		vm.push(result)
-	} else {
-		vm.push(Null)
-	}
+	return vm.pushResult(result)
+}
 
-	return nil
+// pushResult pushes what a native function returned; an Error stops execution
+func (vm *VM) pushResult(result object.Object) error {
+	if errObj, isErr := result.(*object.Error); isErr {
+		return errors.New(errObj.Message)
+	}
+	if result == nil {
+		return vm.push(Null)
+	}
+	return vm.push(result)
 }
 
 func (vm *VM) pushClosure(constIndex, numFree int) error {
@@ -660,8 +778,10 @@ func (vm *VM) ExecClosure(closure *object.Closure, args ...object.Object) object
 		return object.NewError("Error calling closure: %s", err)
 	}
 
-	nvm.Run()
-	if nvm.sp >= 0 {
+	if err := nvm.Run(); err != nil {
+		return object.NewError("Error calling closure: %s", err)
+	}
+	if nvm.sp > 0 {
 		return nvm.stack[nvm.sp-1]
 	}
 	return Null

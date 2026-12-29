@@ -22,7 +22,7 @@ func (c *Closure) String() string {
 
 func (obj *Closure) Equals(other Object) bool {
 	if otherObj, ok := other.(*Closure); ok {
-		return obj.Fn == otherObj.Fn
+		return obj == otherObj
 	}
 	return false
 }

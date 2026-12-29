@@ -75,6 +75,7 @@ func New(l *lexer.Lexer) *Parser {
 	p.registerPrefix(token.Loop, p.parseLoopExpression)
 	p.registerPrefix(token.Function, p.parseFunctionLiteral)
 	p.registerPrefix(token.String, p.parseStringLiteral)
+	p.registerPrefix(token.Illegal, p.parseIllegal)
 	p.registerPrefix(token.LeftBracket, p.parseArrayLiteral)
 	p.registerPrefix(token.LeftBrace, p.parseHashLiteral)
 
@@ -108,26 +109,25 @@ func (p *Parser) ParseProgram() *ast.Program {
 	program.Statements = []ast.Statement{}
 
 	for p.currentToken.Type != token.EOF {
-		stmt := p.parseStatement()
-
-		if stmt != nil {
-			switch stmtT := stmt.(type) {
-			case *ast.IterStatement:
-				stmts := stmtT.ConvertToLoop()
-				program.Statements = append(program.Statements, stmts...)
-
-			case *ast.ClassDefinition:
-				stmts := stmtT.ConvertToFunc()
-				program.Statements = append(program.Statements, stmts...)
-
-			default:
-				program.Statements = append(program.Statements, stmtT)
-			}
-		}
+		program.Statements = appendStatement(program.Statements, p.parseStatement())
 		p.nextToken()
 	}
 
 	return program
+}
+
+// appendStatement adds stmt, expanding the constructs written in terms of others
+func appendStatement(list []ast.Statement, stmt ast.Statement) []ast.Statement {
+	switch stmt := stmt.(type) {
+	case nil:
+		return list
+	case *ast.IterStatement:
+		return append(list, stmt.ConvertToLoop()...)
+	case *ast.ClassDefinition:
+		return append(list, stmt.ConvertToFunc()...)
+	default:
+		return append(list, stmt)
+	}
 }
 
 func (p *Parser) Errors() []string {
@@ -136,26 +136,41 @@ func (p *Parser) Errors() []string {
 
 // Statements
 
+// parseStatement returns a nil interface, never a nil pointer, on failure
 func (p *Parser) parseStatement() ast.Statement {
 	switch p.currentToken.Type {
 	case token.Let:
-		return p.parseLetStatement()
+		if s := p.parseLetStatement(); s != nil {
+			return s
+		}
 	case token.Return:
 		return p.parseReturnStatement()
 	case token.Scope:
-		return p.parseScopeDefinition()
+		if s := p.parseScopeDefinition(); s != nil {
+			return s
+		}
 	case token.Class:
-		return p.parseClassDefinition()
+		if s := p.parseClassDefinition(); s != nil {
+			return s
+		}
 	case token.Export:
-		return p.parseExportStatement()
+		if s := p.parseExportStatement(); s != nil {
+			return s
+		}
 	case token.Load:
-		return p.parseLoadStatement()
+		if s := p.parseLoadStatement(); s != nil {
+			return s
+		}
 	case token.Iter:
-		return p.parseIterStatement()
-	case token.DoubleSlash:
+		if s := p.parseIterStatement(); s != nil {
+			return s
+		}
+	case token.DoubleSlash, token.Semicolon:
 		return nil
+	default:
+		return p.parseExpressionStatement()
 	}
-	return p.parseExpressionStatement()
+	return nil
 }
 
 func (p *Parser) parseLetStatement() *ast.LetStatement {
@@ -231,7 +246,9 @@ func (p *Parser) parseExportStatement() *ast.ExportStatement {
 	stmt := &ast.ExportStatement{Token: p.currentToken}
 
 	// get value
-	p.nextToken()
+	if !p.expectPeek(token.Identifier) {
+		return nil
+	}
 	stmt.Identifier = p.parseIdentifier().(*ast.Identifier)
 
 	if p.peekTokenIs(token.Semicolon) {
@@ -245,7 +262,9 @@ func (p *Parser) parseLoadStatement() *ast.LoadStatement {
 	stmt := &ast.LoadStatement{Token: p.currentToken}
 
 	// get value
-	p.nextToken()
+	if !p.expectPeek(token.Identifier) {
+		return nil
+	}
 	stmt.Identifier = p.parseIdentifier().(*ast.Identifier)
 
 	if p.peekTokenIs(token.Semicolon) {
@@ -269,7 +288,9 @@ func (p *Parser) parseExpressionStatement() *ast.ExpressionStatement {
 
 func (p *Parser) parseIterStatement() *ast.IterStatement {
 	stmt := ast.IterStatement{Token: p.currentToken}
-	p.nextToken()
+	if !p.expectPeek(token.Identifier) {
+		return nil
+	}
 
 	stmt.Identifier = p.parseIdentifier().(*ast.Identifier)
 
@@ -280,8 +301,8 @@ func (p *Parser) parseIterStatement() *ast.IterStatement {
 
 	stmt.Expression = p.parseExpression(Lowest)
 
-	if p.peekTokenIs(token.LeftBrace) {
-		p.nextToken()
+	if !p.expectPeek(token.LeftBrace) {
+		return nil
 	}
 
 	stmt.Statements = p.parseBlockStatement()
@@ -321,7 +342,10 @@ func (p *Parser) parseIdentifier() ast.Expression {
 func (p *Parser) parseIntegerLiteral() ast.Expression {
 	lit := &ast.IntegerLiteral{Token: p.currentToken}
 
-	value, _ := strconv.ParseInt(p.currentToken.Literal, 0, 64)
+	value, err := strconv.ParseInt(p.currentToken.Literal, 10, 64)
+	if err != nil {
+		p.errors = append(p.errors, fmt.Sprintf("integer %s is out of range", p.currentToken.Literal))
+	}
 
 	lit.Value = value
 	return lit
@@ -330,7 +354,10 @@ func (p *Parser) parseIntegerLiteral() ast.Expression {
 func (p *Parser) parseFloatLiteral() ast.Expression {
 	lit := &ast.FloatLiteral{Token: p.currentToken}
 
-	value, _ := strconv.ParseFloat(p.currentToken.Literal, 64)
+	value, err := strconv.ParseFloat(p.currentToken.Literal, 64)
+	if err != nil {
+		p.errors = append(p.errors, fmt.Sprintf("float %s is out of range", p.currentToken.Literal))
+	}
 
 	lit.Value = value
 	return lit
@@ -386,9 +413,20 @@ func (p *Parser) parseIfExpression() ast.Expression {
 
 	expression.Consequence = p.parseBlockStatement()
 
-	// TODO parse else if
 	if p.peekTokenIs(token.Else) {
 		p.nextToken()
+
+		// `else if` is an else block holding just the next if
+		if p.peekTokenIs(token.If) {
+			p.nextToken()
+			stmt := &ast.ExpressionStatement{Token: p.currentToken}
+			stmt.Expression = p.parseIfExpression()
+			expression.Alternative = &ast.BlockStatement{
+				Token:      stmt.Token,
+				Statements: []ast.Statement{stmt},
+			}
+			return expression
+		}
 
 		if !p.expectPeek(token.LeftBrace) {
 			return nil
@@ -407,11 +445,12 @@ func (p *Parser) parseBlockStatement() *ast.BlockStatement {
 	p.nextToken()
 
 	for !p.currentTokenIs(token.RightBrace) && !p.currentTokenIs(token.EOF) {
-		stmt := p.parseStatement()
-		if stmt != nil {
-			block.Statements = append(block.Statements, stmt)
-		}
+		block.Statements = appendStatement(block.Statements, p.parseStatement())
 		p.nextToken()
+	}
+
+	if p.currentTokenIs(token.EOF) {
+		p.errors = append(p.errors, "expected } before the end of the input")
 	}
 
 	return block
@@ -443,16 +482,16 @@ func (p *Parser) parseFunctionParameters() []*ast.Identifier {
 		return identifiers
 	}
 
-	p.nextToken()
+	for {
+		if !p.expectPeek(token.Identifier) {
+			return nil
+		}
+		identifiers = append(identifiers, &ast.Identifier{Token: p.currentToken, Value: p.currentToken.Literal})
 
-	identifier := &ast.Identifier{Token: p.currentToken, Value: p.currentToken.Literal}
-	identifiers = append(identifiers, identifier)
-
-	for p.peekTokenIs(token.Comma) {
+		if !p.peekTokenIs(token.Comma) {
+			break
+		}
 		p.nextToken()
-		p.nextToken()
-		identifier := &ast.Identifier{Token: p.currentToken, Value: p.currentToken.Literal}
-		identifiers = append(identifiers, identifier)
 	}
 
 	if !p.expectPeek(token.RightParen) {
@@ -460,6 +499,11 @@ func (p *Parser) parseFunctionParameters() []*ast.Identifier {
 	}
 
 	return identifiers
+}
+
+func (p *Parser) parseIllegal() ast.Expression {
+	p.errors = append(p.errors, fmt.Sprintf("illegal token: %s", p.currentToken.Literal))
+	return nil
 }
 
 func (p *Parser) parseStringLiteral() ast.Expression {
@@ -574,6 +618,9 @@ func (p *Parser) parseInfixExpression(left ast.Expression) ast.Expression {
 	}
 
 	precedence := p.currentPrecedence()
+	if expression.Operator == token.Assign {
+		precedence = Lowest // right associative: a = b = 1
+	}
 	p.nextToken()
 	expression.Right = p.parseExpression(precedence)
 	return expression
@@ -614,6 +661,9 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 func (p *Parser) nextToken() {
 	p.currentToken = p.peekToken
 	p.peekToken = p.l.NextToken()
+	for p.peekToken.Type == token.DoubleSlash {
+		p.peekToken = p.l.NextToken()
+	}
 }
 
 func (p *Parser) expectPeek(t token.TokenType) bool {

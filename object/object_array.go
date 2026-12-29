@@ -78,7 +78,8 @@ func (obj *Array) InfixOperation(operator string, other Object) Object {
 		switch val := other.(type) {
 		case *Array:
 			return &Array{
-				Elements: append(obj.Elements, val.Elements...),
+				// A new backing array, so the result shares nothing with obj
+				Elements: append(append([]Object{}, obj.Elements...), val.Elements...),
 			}
 		}
 	}
