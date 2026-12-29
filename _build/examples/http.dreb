@@ -1,0 +1,20 @@
+load http
+
+// Http Server
+server = http.createServer()
+
+server.get('/hello', fn (req, res) {
+  return 'hello world from dreblang!'
+})
+
+server.get('/hello/<world>', fn (req, res) {
+  res.status(http.StatusCreated)
+  res.headers.set('content-type', 'application/json')
+  return {'hello': req.params.world}
+})
+
+server.get('/world/<world>', fn (req, res) {
+  res.redirect('/hello/' + req.params.world)
+})
+
+server.listenAndServe(':9500')
