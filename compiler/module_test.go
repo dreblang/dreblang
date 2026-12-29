@@ -37,3 +37,23 @@ func TestModuleErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadSourceAndBadPlugin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DREB_PATH", dir)
+	for name, text := range map[string]string{"good.dreb": "let loaded = 1", "bad.so": "not a plugin"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c := NewWithState(NewSymbolTable(), nil)
+	if err := c.Compile(parser.New(lexer.New("load good; loaded")).ParseProgram()); err != nil {
+		t.Errorf("load good: %s", err)
+	}
+
+	err := New().Compile(parser.New(lexer.New("load bad")).ParseProgram())
+	if err == nil || !strings.Contains(err.Error(), "plugin bad") {
+		t.Errorf("load bad: got %v", err)
+	}
+}
